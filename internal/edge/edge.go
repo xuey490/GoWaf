@@ -135,7 +135,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// （线上真实踩过：一次误报触发自动封禁，切成观察模式后依然全站 403）。
 	// 现在观察模式下这三种"前置拦截"全部跳过，请求继续走到检测环节，
 	// 命中规则照样落事件，只是不处置。
-	observe := h.rt.Engine.Mode() == "observe"
+	//
+	// 判定由 effectiveObserve 统一给出：站点显式模式优先，未设置时跟随全局。
+	// 站点级观察模式此前只影响评分动作，对一个已经进封禁表的 IP 完全无效，
+	// 运维只能把全局切成观察才"看起来生效"，代价是所有站点同时失去拦截。
+	observe := effectiveObserve(h.rt.Engine.Mode(), route.Guard)
 
 	// 2) 黑名单：直接拒绝，不读 body（全局名单 + 本站点名单）
 	if !observe && h.rt.IPList().IsBlacklisted(clientIP, route.SiteName) {
@@ -497,7 +501,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.applyGuardAction(&result, route)
 		// 引擎降级处理必须在动作重判之后：降级结果的分数是 0，先判会被覆盖成 pass。
 		if engineDegraded {
-			handleEngineFailure(&result, failMode, h.rt.Engine.Mode() == "observe")
+			handleEngineFailure(&result, failMode, observe)
 		}
 		metrics.DetectDuration.Observe(float64(result.ElapsedUS) / 1e6)
 		for _, hit := range result.Hits {
@@ -673,6 +677,27 @@ func isTextContentType(ct string) bool {
 	return false
 }
 
+// effectiveObserve 判断本次请求是否处于「只记录不拦截」模式。
+//
+// 判定规则与站点防护配置的其余字段一致：站点显式设置了模式就以站点为准，
+// 未设置（空串）才跟随全局。这样两种方向都能表达：
+//  1. 全局 protect + 站点 observe：仅该站点只看不拦（本次修复的目标场景）；
+//  2. 全局 observe + 站点 protect：该站点保持完整拦截（演练期单独放一个站点上线）。
+//
+// 为什么必须合并成一个判定：预置闸门（黑名单/封禁/情报/JA4/Bot/策略/重放）此前
+// 只认全局 engine.mode，站点级 observe 仅参与「评分 → 动作」重判。结果是站点配了
+// 观察模式后，已进封禁表的 IP 照样 403、action=ban 的高危规则照样一次即封，
+// 运维只能把全局切成 observe 才"看起来生效"——代价是所有站点同时失去拦截。
+//
+// 参数 globalMode：引擎全局模式（protect/observe）；参数 guard：站点防护生效值（可为 nil）。
+// 返回 bool：true 表示本次请求命中观察模式，拦截类处置一律降级为只记录。
+func effectiveObserve(globalMode string, guard *proxy.SiteGuard) bool {
+	if guard != nil && guard.Mode != "" {
+		return guard.Mode == "observe"
+	}
+	return globalMode == "observe"
+}
+
 // decideByGuard 用站点级生效阈值重判动作，语义与 detect.Engine.decide 一致。
 // 参数 score：两引擎合并后的总分数；参数 g：站点自定义防护配置；参数 globalMode：
 // 引擎当前全局模式，仅当站点未显式覆盖模式（g.Mode 为空）时使用。
@@ -700,19 +725,43 @@ func decideByGuard(score int, g *proxy.SiteGuard, globalMode string) string {
 	return verdict
 }
 
+// resolveAction 计算最终处置动作（纯函数，便于回归测试）。
+//
+// 优先级：观察模式（全局或站点级）> 显式 ban > 站点阈值 > 全局阈值。
+// 观察模式必须放在最前面：action=ban 是引擎在全局 protect 下就打好的标记，
+// 若先判 ban 会直接短路，站点级观察模式对高危规则完全失效。
+//
+// 参数 action：引擎/合并结果给出的原始动作；参数 score：合并后的总分数；
+// 参数 guard：站点防护生效值（nil 表示跟随全局）；参数 globalMode：全局模式；
+// 参数 block/challenge：全局拦截与人机校验阈值。
+// 返回 string：最终动作 pass/log/challenge/block/ban。
+func resolveAction(action string, score int, guard *proxy.SiteGuard, globalMode string, block, challenge int) string {
+	if effectiveObserve(globalMode, guard) {
+		// 观察模式：命中即封的规则也要留事件（action=log），不能静默成 pass
+		if action == "ban" || score > 0 {
+			return "log"
+		}
+		return "pass"
+	}
+	if action == "ban" {
+		return "ban"
+	}
+	if guard != nil {
+		return decideByGuard(score, guard, globalMode)
+	}
+	return detect.Decide(score, block, challenge, globalMode)
+}
+
 // applyGuardAction 按站点/全局阈值与模式重判动作。
 // 参数 result：待修正的检测结果；参数 route：当前站点路由。
-// 显式 action=ban 不参与重判；观察模式一律降级为 log。
+// 观察模式（全局或站点级）下一律降级为 log，含显式 action=ban。
 func (h *Handler) applyGuardAction(result *detect.Result, route *proxy.Route) {
-	if result == nil || result.Action == "ban" {
-		return
-	}
-	if route.Guard != nil {
-		result.Action = decideByGuard(result.Score, route.Guard, h.rt.Engine.Mode())
+	if result == nil {
 		return
 	}
 	block, challenge := h.rt.Engine.Scores()
-	result.Action = detect.Decide(result.Score, block, challenge, h.rt.Engine.Mode())
+	result.Action = resolveAction(result.Action, result.Score, route.Guard,
+		h.rt.Engine.Mode(), block, challenge)
 }
 
 // buildInput 把 HTTP 请求拼装成规则引擎的检测输入。
@@ -1032,6 +1081,9 @@ func (h *Handler) rejectWithBody(w http.ResponseWriter, r *http.Request, route *
 //
 // 连击数存库（bans 表 source='auto' 的记录数），所以重启、升级都不会丢。
 // 自动封禁一律全局：扫描器/爆破往往同时打多个站点，按站点封容易顾此失彼。
+// 因此单个站点的误报会波及全部站点——需要单站点只记录时，应把该站点的防护模式
+// 设为 observe：观察模式下动作被降级为 log，本函数不会被调用，也就不会产生新封禁。
+// 已经存在的封禁需在「封禁管理」里解除（白名单可越过封禁，观察模式不会清表）。
 // 参数 ip：客户端 IP 字符串；参数 site：命中所在站点名；参数 method、path：命中请求的
 // 方法与路径，仅用于告警展示。
 // 返回值无：未启用自动封禁或未达阈值时直接返回；达阈值则写内存封禁表、同步落库并告警。
