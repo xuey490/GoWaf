@@ -2,7 +2,7 @@ package main
 
 // seeds 攻击种子库（自建，MIT，随仓库分发——《P1-样本库建设方案.md》3.2 的
 // 自建替代路线：样本即真实线格式请求里的 payload，变形器负责放大）。
-// 每类种子的判定式来源：GoWAF 自研规则 + CRS v4.30 + libi + 语义通道。
+// 每类种子的判定式来源：GoWAF 自研规则 + CRS v4.31 + libi + 语义通道。
 // smuggling 类种子是"头行"（| 分隔），不走 payload 变形。
 var seeds = map[string][]string{
 

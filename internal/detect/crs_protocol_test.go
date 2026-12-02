@@ -136,3 +136,19 @@ func TestCRSMethodEnforcementREST(t *testing.T) {
 		t.Errorf("空/非法输入应回退默认集")
 	}
 }
+
+// TestCRSMethodPattern 验证方法白名单转成 CRS v4.31+ 的管道包裹形态。
+// 少一层管道会让 @within 退化成子串匹配，911100 将误伤所有请求。
+func TestCRSMethodPattern(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"GET HEAD POST", "|GET| |HEAD| |POST|"},
+		{"get  put", "|GET| |PUT|"},
+		{"", "|GET| |HEAD| |POST| |OPTIONS| |PUT| |DELETE| |PATCH|"},
+		{"!!!", "|GET| |HEAD| |POST| |OPTIONS| |PUT| |DELETE| |PATCH|"},
+	}
+	for _, c := range cases {
+		if got := methodPattern(sanitizeMethods(c.in)); got != c.want {
+			t.Errorf("methodPattern(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

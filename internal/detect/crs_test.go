@@ -3,6 +3,8 @@ package detect
 import (
 	"strings"
 	"testing"
+
+	crsv4 "github.com/corazawaf/coraza-coreruleset/crs/v4"
 )
 
 // TestCRSDetectsCommonAttacks 验证 CRS 引擎对常见攻击的检出能力：
@@ -94,14 +96,20 @@ func TestCRSPanicSafe(t *testing.T) {
 	}
 }
 
-// TestCRSVersionV430 锁定内嵌 CRS 版本为 v4.30.0（升级打包子模块时同步更新）。
-func TestCRSVersionV430(t *testing.T) {
+// TestCRSVersionWired 验证引擎版本与编译期内嵌的 crs/v4 模块一致，
+// 并锁住最低版本 v4.31.0（该版本起 911100 要求管道包裹的方法白名单）。
+// 以后升级依赖无需再改测试，只要不低于最低版本即可。
+func TestCRSVersionWired(t *testing.T) {
 	eng, err := NewCRSEngine(CRSOptions{Mode: "block", Paranoia: 1})
 	if err != nil {
 		t.Fatalf("加载 CRS 失败: %v", err)
 	}
-	if got := eng.Version(); got != "crs-v4.30.0" {
-		t.Fatalf("CRS 版本不符: got %q, want crs-v4.30.0", got)
+	if got, want := eng.Version(), "crs-"+crsv4.Version; got != want {
+		t.Fatalf("CRS 版本接线不符: got %q, want %q", got, want)
+	}
+	const minVersion = "v4.31.0"
+	if crsVersionLess(crsv4.Version, minVersion) {
+		t.Fatalf("内嵌 CRS 低于最低要求 %s: %s", minVersion, crsv4.Version)
 	}
 }
 

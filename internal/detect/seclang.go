@@ -22,12 +22,13 @@ type CRSPackage struct {
 }
 
 // secLangRootFS 返回编译 SecLang 包用的根 FS：
-//   - crspatch 补打包仓库缺失文件；
-//   - crs/v4 + coraza/v3 让第三方包能 Include @owasp_crs/*（CRS 插件包场景）。
+//   - crs/v4 + coraza/v3 让第三方包能 Include @owasp_crs/*（CRS 插件包场景）；
+//   - crspatch 最后兜底：Windows Defender 查杀模块缓存里的 web-shells-php.data
+//     后，上游 FS 缺失该文件时由补丁补齐。
 //
 // 返回 fs.FS：三者合并而成的根文件系统。
 func secLangRootFS() fs.FS {
-	return mergefs.Merge(crspatch.FS, crsv4.FS, corazaconf.FS)
+	return mergefs.Merge(crsv4.FS, corazaconf.FS, crspatch.FS)
 }
 
 // ValidateSecLang 独立编译校验一段 SecLang 文本，返回可读错误。
