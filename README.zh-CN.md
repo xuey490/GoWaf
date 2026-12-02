@@ -382,6 +382,13 @@ make build
 
 # 交叉编译打包成可直接上传的 tar.gz（Linux 侧，含 install.sh + builtin.yaml）
 bash deploy/package.sh amd64
+
+# 升级内嵌 OWASP CRS：拉依赖 → tidy → 全量测试 → 三平台编译
+make crs-upgrade
+make crs-upgrade CRS_VERSION=v4.32.0
+
+# Windows PowerShell 等价脚本
+.\scripts\upgrade-crs.ps1
 ```
 
 > 只有要修改控制台界面时才需要前端源码 `Frontend/`（独立维护，不在本仓库内）。

@@ -14,6 +14,10 @@ LDFLAGS    := -s -w \
 	-X 'main.commit=$(COMMIT)' \
 	-X 'main.buildTime=$(BUILT_AT)'
 
+# 内嵌 OWASP CRS 依赖；升级只改这里，规则随 Go 模块编译进二进制。
+CRS_MODULE := github.com/corazawaf/coraza-coreruleset/crs/v4
+CRS_VERSION ?= latest
+
 GOOS       ?= $(shell go env GOOS)
 GOARCH     ?= $(shell go env GOARCH)
 
@@ -28,6 +32,7 @@ help:
 	@echo "make web        - （需 Frontend 源码）构建前端并同步到 internal/web/dist"
 	@echo "make sync-web   - （需 Frontend/dist）仅同步已有产物"
 	@echo "make test       - 运行 go test"
+	@echo "make crs-upgrade - 升级内嵌 CRS（CRS_VERSION=vX.Y.Z，缺省取最新）并全量测试、编译"
 	@echo "make test-adapter - Linux + Windows 适配器单测（Windows 项需要 pwsh）"
 	@echo "make vet        - 运行 go vet"
 	@echo "make fmt        - gofmt 全部源码"
@@ -82,6 +87,17 @@ build-all: check-web
 .PHONY: test
 test:
 	go test ./...
+
+# 一键升级内嵌 OWASP CRS：拉依赖 → tidy → 全量测试 → 交叉编译。
+# 用法：
+#   make crs-upgrade                 # 取 Go 模块最新 tag
+#   make crs-upgrade CRS_VERSION=v4.32.0
+.PHONY: crs-upgrade
+crs-upgrade:
+	@echo "==> 升级内嵌 CRS 到 $(CRS_VERSION)"
+	go get $(CRS_MODULE)@$(CRS_VERSION) && go mod tidy && go test ./... && \
+	$(MAKE) build-all && \
+	echo "==> 升级完成：请确认上游 Breaking Changes 并在 CHANGELOG.md 记录"
 
 .PHONY: test-adapter
 test-adapter:
