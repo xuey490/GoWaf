@@ -173,6 +173,13 @@ so Node/pnpm are not needed.
 make build          # current platform
 make build-all      # bin/gowaf-{linux-amd64,linux-arm64,windows-amd64.exe}
 make package        # dist/gowaf-deploy-<ver>-linux-amd64.tar.gz + .sha256
+
+# Upgrade embedded OWASP CRS: fetch dep -> tidy -> full tests -> build all targets
+make crs-upgrade
+make crs-upgrade CRS_VERSION=v4.32.0
+
+# Windows PowerShell equivalent
+.\scripts\upgrade-crs.ps1
 ```
 
 Packages can also be produced on Windows: `.\deploy\package.ps1` (Linux tar.gz) or
