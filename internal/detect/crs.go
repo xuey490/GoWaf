@@ -34,7 +34,7 @@ type CRSEngine struct {
 	paranoia int              // 偏执等级 1-4
 	methods  string           // 911100 方法白名单
 	removed  string           // 已移除号段（逗号串，供 reload 变更比对）
-	version  string           // 规则集版本，形如 "crs-4.30.0"
+	version  string           // 规则集版本，形如 "crs-4.31.0"
 	packages int              // 编译进来的 SecLang 规则包数量
 	pkgIDs   map[int]struct{} // 规则包自定义 rule id 集合，供命中过滤放行
 }
@@ -59,8 +59,9 @@ type CRSOptions struct {
 	RemoveRanges []string
 }
 
-// DefaultCRSMethods 默认方法白名单：REST API 常规方法集。
+// DefaultCRSMethods 默认方法白名单：REST API 常规方法集（空格分隔的配置形态）。
 // 若站点纯浏览器表单业务，可在设置里收紧为 "GET HEAD POST OPTIONS"。
+// 编译进 CRS 时会由 methodPattern 转成 v4.31+ 要求的 "|GET| |POST|" 形态。
 const DefaultCRSMethods = "GET HEAD POST OPTIONS PUT DELETE PATCH"
 
 // 只保留请求阶段（911xxx-944xxx）的检测规则，过滤初始化/评分/关联这类噪声规则。
@@ -116,7 +117,10 @@ func NewCRSEngine(opt CRSOptions) (*CRSEngine, error) {
 	// allowed_methods 同理：901-INITIALIZATION 只在未设置时才写默认值
 	// （GET HEAD POST OPTIONS），先写才能覆盖；不然前后端分离的
 	// PUT/DELETE/PATCH 会被 911100 判 CRITICAL 直接拦掉。
+	// v4.31.0 起 911100 用 @within 匹配管道包裹的方法串（|GET| |POST|），
+	// 旧的空格分隔格式会让每个请求都命中 911100，必须用 methodPattern 转换。
 	methods := sanitizeMethods(opt.AllowedMethods)
+	methodList := methodPattern(methods)
 	// 号段移除指令必须排在 Include 之后（对已编译规则生效），编译期一次性
 	// 生成，逐请求零成本。
 	removed := removalDirectives(ValidateRemoveRanges(strings.Join(opt.RemoveRanges, ",")))
@@ -127,7 +131,7 @@ SecAction "id:900900,phase:1,pass,nolog,setvar:tx.blocking_paranoia_level=%d,set
 Include @coraza.conf-recommended
 Include @crs-setup.conf.example
 Include @owasp_crs/*.conf
-`, engineMode, pl, pl, methods)
+`, engineMode, pl, pl, methodList)
 	if removed != "" {
 		sb.WriteString("\n# 性能治理：按 engine.crs.remove_ranges 移除的号段\n")
 		sb.WriteString(removed)
@@ -147,10 +151,11 @@ Include @owasp_crs/*.conf
 	// 否则包规则只拦不记，面板上看不到命中。
 	pkgIDs := collectPkgRuleIDs(opt.Packages)
 
-	// crs/v4 提供 @owasp_crs/ 与 @crs-setup.conf.example（内嵌 CRS v4.30.0），
+	// crs/v4 提供 @owasp_crs/ 与 @crs-setup.conf.example（内嵌 CRS v4.31.0），
 	// coraza/v3 提供 @coraza.conf-recommended，两者用 mergefs 合并成根 FS；
-	// crspatch 补 v4.30.0 打包遗漏的 web-shells-php.data（排第一，优先级最高）。
-	rootFS := mergefs.Merge(crspatch.FS, crsv4.FS, corazaconf.FS)
+	// crspatch 作为最后兜底，补 Windows Defender 查杀模块缓存里的
+	// web-shells-php.data 后缺失的文件（上游包本身包含该文件）。
+	rootFS := mergefs.Merge(crsv4.FS, corazaconf.FS, crspatch.FS)
 
 	waf, err := coraza.NewWAF(coraza.NewWAFConfig().
 		WithRootFS(rootFS).
@@ -189,6 +194,25 @@ func sanitizeMethods(v string) string {
 		return DefaultCRSMethods
 	}
 	return out
+}
+
+// methodPattern 把空格分隔的方法白名单转成 CRS v4.31+ 的 @within 匹配形态：
+// "GET HEAD POST" → "|GET| |HEAD| |POST|"。
+// v4.31.0 为 911100 引入管道包围，避免 G/GE/GET 之类的子串互相匹配；
+// 继续传旧格式会让所有请求都判成「方法不在白名单」。
+// 参数 methods：已清洗的、空格分隔的方法串。返回 string：管道包裹的方法串。
+func methodPattern(methods string) string {
+	fields := strings.Fields(methods)
+	if len(fields) == 0 {
+		return methodPattern(DefaultCRSMethods)
+	}
+	var b strings.Builder
+	for _, m := range fields {
+		b.WriteString("|")
+		b.WriteString(m)
+		b.WriteString("| ")
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // Methods 返回当前方法白名单（用于 reload 缓存比对）。

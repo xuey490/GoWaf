@@ -49,7 +49,7 @@ server:
   "rule_ids": ["crs-942100", "libi-sqli"],
   "categories": ["sqli"],
   "elapsed_us": 813,
-  "versions": {"rules": "…", "crs": "crs-4.30.0", "mode": "protect"}
+  "versions": {"rules": "…", "crs": "crs-4.31.0", "mode": "protect"}
 }
 ```
 

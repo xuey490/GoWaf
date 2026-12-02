@@ -1,12 +1,12 @@
-// Package crspatch 为内嵌 CRS v4.30.0 提供补丁层。
+// Package crspatch 为内嵌 CRS 提供 web-shells-php.data 兜底。
 //
-// 背景：coraza-coreruleset/crs/v4 v4.30.0 打包时遗漏了
-// @owasp_crs/web-shells-php.data（上游 coreruleset v4.30.0 tag 中该文件存在，
-// 属打包仓库的 bug），导致 RESPONSE-955-WEB-SHELLS.conf 编译失败、整个 CRS
-// 加载报错。该文件包含数百条真实 webshell 特征串，直接落盘会被 Windows
-// Defender 当作威胁查杀，因此这里以 base64 形式入库、运行时在内存解码，
-// 通过一个极小的 fs.FS 把文件"补"进 Coraza 的根文件系统（mergefs 中排第一，
-// 优先级最高，不会遮蔽 crs/v4 提供的任何真实文件）。
+// 背景：coraza-coreruleset/crs/v4 的模块 zip 本身包含
+// @owasp_crs/web-shells-php.data，但该文件由数百条真实 webshell 特征串组成，
+// Windows Defender 会在模块解压时把它当威胁隔离，导致 Go 编译 embed 时读不到
+// 文件，RESPONSE-955-WEB-SHELLS.conf 引用的数据缺失、整个 CRS 加载报错。
+// 因此这里以 base64 形式入库、运行时在内存解码，通过一个极小的 fs.FS 把文件
+// 作为 mergefs 的最后兜底：上游文件存在时优先用上游（拿到新版本的数据），
+// 被查杀缺失时才由本包补齐。
 package crspatch
 
 import (
@@ -24,7 +24,8 @@ import (
 //go:embed webshells.b64
 var b64File embed.FS
 
-// b64Data 是 web-shells-php.data 的 base64 编码（来源：coreruleset v4.30.0）。
+// b64Data 是 web-shells-php.data 的 base64 编码（来源：coreruleset v4.30.0，
+// 与 v4.31.0 的特征串集合一致，仅注释排版不同）。
 var b64Data []byte
 
 // init 在包加载时读取 webshells.b64 并解码为原始数据，进程启动即就绪。
@@ -48,14 +49,14 @@ func init() {
 	b64Data = decoded
 }
 
-// FS 提供打包仓库缺失的 CRS 数据文件。用法：
+// FS 提供上游 FS 缺失时的 CRS 数据文件。用法：
 //
 //	coraza.NewWAF(coraza.NewWAFConfig().
-//	    WithRootFS(mergefs.Merge(crspatch.FS, crs.FS, corazaconf.FS)))
+//	    WithRootFS(mergefs.Merge(crs.FS, corazaconf.FS, crspatch.FS)))
 //
-// mergefs 的第一个 FS 优先，本包只提供 crs/v4 缺失的文件名，因此不会
-// 覆盖任何上游真实文件。路径按两种形态都注册：裸文件名（Coraza 相对
-// conf 解析时的形态）与 @owasp_crs/ 前缀形态。
+// 必须排在 mergefs 最后：前面任何一个 FS 提供同名文件时优先生效，本包只在
+// 上游文件被安全软件查杀/缺失时兜底。路径按两种形态都注册：裸文件名
+// （Coraza 相对 conf 解析时的形态）与 @owasp_crs/ 前缀形态。
 var FS fs.FS = patchFS{}
 
 // patchFileName 是要补进 CRS 虚拟文件系统的数据文件名。

@@ -103,7 +103,7 @@ func TestValidateRemoveRanges(t *testing.T) {
 
 func TestRemovalDirectives(t *testing.T) {
 	d := removalDirectives([]string{"922"})
-	// 922 multipart 合规段：v4.30 存在且 ID 均为 9220xx
+	// 922 multipart 合规段：v4.30+ 存在且 ID 均为 9220xx
 	if !strings.Contains(d, "SecRuleRemoveById 922") {
 		t.Fatalf("号段 922 应生成移除指令: %q", d)
 	}

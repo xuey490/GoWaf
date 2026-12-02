@@ -63,7 +63,7 @@ func TestCheckCRSUpdateGitHub(t *testing.T) {
 	resetCRSUpdateCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"tag_name":"v4.31.0","html_url":"https://github.com/coreruleset/coreruleset/releases/tag/v4.31.0","published_at":"2026-11-01T00:00:00Z"}`))
+		_, _ = w.Write([]byte(`{"tag_name":"v4.32.0","html_url":"https://github.com/coreruleset/coreruleset/releases/tag/v4.32.0","published_at":"2026-11-01T00:00:00Z"}`))
 	}))
 	defer srv.Close()
 
@@ -75,10 +75,10 @@ func TestCheckCRSUpdateGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckCRSUpdate 失败: %v", err)
 	}
-	if info.Latest != "v4.31.0" || !info.UpdateAvailable {
-		t.Errorf("Latest=%q UpdateAvailable=%v; want v4.31.0, true", info.Latest, info.UpdateAvailable)
+	if info.Latest != "v4.32.0" || !info.UpdateAvailable {
+		t.Errorf("Latest=%q UpdateAvailable=%v; want v4.32.0, true", info.Latest, info.UpdateAvailable)
 	}
-	if info.ReleaseURL != "https://github.com/coreruleset/coreruleset/releases/tag/v4.31.0" {
+	if info.ReleaseURL != "https://github.com/coreruleset/coreruleset/releases/tag/v4.32.0" {
 		t.Errorf("ReleaseURL = %q, 未采用 GitHub 返回的单版链接", info.ReleaseURL)
 	}
 	if info.Cached {
@@ -90,7 +90,7 @@ func TestCheckCRSUpdateGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("缓存读取失败: %v", err)
 	}
-	if !again.Cached || again.Latest != "v4.31.0" {
+	if !again.Cached || again.Latest != "v4.32.0" {
 		t.Errorf("缓存命中异常: Cached=%v Latest=%q", again.Cached, again.Latest)
 	}
 }

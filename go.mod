@@ -6,7 +6,7 @@ require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/andybalholm/brotli v1.3.0
 	github.com/corazawaf/coraza-coreruleset/coraza/v3 v3.0.0-20261009175007-c8edd5c66d6a
-	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.30.0
+	github.com/corazawaf/coraza-coreruleset/crs/v4 v4.31.0
 	github.com/corazawaf/coraza/v3 v3.8.1
 	github.com/corazawaf/libinjection-go v0.3.3
 	github.com/gin-gonic/gin v1.12.0
