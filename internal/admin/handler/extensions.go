@@ -384,6 +384,24 @@ func buildPolicy(old *model.AccessPolicy, in *policyInput) (*model.AccessPolicy,
 	return row, ""
 }
 
+/* ====================================================== 扩展列表通用 */
+
+// extensionPage 构造扩展模块的列表分页响应。
+// 同时输出 records（新前端统一分页字段）与 list（旧版内嵌前端字段），
+// 避免出现「只升级后端二进制、未重建 internal/web/dist」时列表变空。
+func extensionPage[T any](rows []T, current, size int, total int64) gin.H {
+	if rows == nil {
+		rows = []T{}
+	}
+	return gin.H{
+		"records": rows,
+		"list":    rows,
+		"current": current,
+		"size":    size,
+		"total":   total,
+	}
+}
+
 /* ====================================================== Bot 管理 */
 
 // botInput 是 Bot 策略新增/修改请求体。
@@ -399,19 +417,25 @@ type botInput struct {
 	Note      string `json:"note"`
 }
 
-// BotList 查询 Bot 策略。
+// BotList 分页查询 Bot 策略。
 // 路由：GET /api/bots（仅需登录）。
 func (s *Server) BotList(c *gin.Context) {
+	current, size := pageParams(c)
 	q := s.Store.Gorm().Model(&model.BotPolicy{})
 	if site := strings.TrimSpace(c.Query("site")); site != "" {
 		q = q.Where("site = ? OR site = ''", site)
 	}
-	var rows []model.BotPolicy
-	if err := q.Order("priority ASC, id ASC").Limit(500).Find(&rows).Error; err != nil {
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
 		s.failDB(c, err)
 		return
 	}
-	response.OK(c, gin.H{"list": rows, "total": len(rows)})
+	var rows []model.BotPolicy
+	if err := q.Order("priority ASC, id ASC").Offset((current - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+		s.failDB(c, err)
+		return
+	}
+	response.OK(c, extensionPage(rows, current, size, total))
 }
 
 // BotCreate 新增 Bot 策略。
@@ -572,15 +596,22 @@ type honeypotInput struct {
 	Enabled *int   `json:"enabled"`
 }
 
-// HoneypotList 查询蜜罐路径。
+// HoneypotList 分页查询蜜罐路径。
 // 路由：GET /api/bot-honeypots（仅需登录）。
 func (s *Server) HoneypotList(c *gin.Context) {
-	var rows []model.BotHoneypot
-	if err := s.Store.Gorm().Order("id DESC").Limit(500).Find(&rows).Error; err != nil {
+	current, size := pageParams(c)
+	q := s.Store.Gorm().Model(&model.BotHoneypot{})
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
 		s.failDB(c, err)
 		return
 	}
-	response.OK(c, gin.H{"list": rows, "total": len(rows)})
+	var rows []model.BotHoneypot
+	if err := q.Order("id DESC").Offset((current - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+		s.failDB(c, err)
+		return
+	}
+	response.OK(c, extensionPage(rows, current, size, total))
 }
 
 // HoneypotCreate 新增蜜罐路径。
@@ -701,19 +732,25 @@ type cacheRuleInput struct {
 	Note       string `json:"note"`
 }
 
-// CacheRuleList 查询缓存规则。
+// CacheRuleList 分页查询缓存规则。
 // 路由：GET /api/cache/rules（仅需登录）。
 func (s *Server) CacheRuleList(c *gin.Context) {
+	current, size := pageParams(c)
 	q := s.Store.Gorm().Model(&model.CacheRule{})
 	if site := strings.TrimSpace(c.Query("site")); site != "" {
 		q = q.Where("site = ? OR site = ''", site)
 	}
-	var rows []model.CacheRule
-	if err := q.Order("priority ASC, id ASC").Limit(500).Find(&rows).Error; err != nil {
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
 		s.failDB(c, err)
 		return
 	}
-	response.OK(c, gin.H{"list": rows, "total": len(rows)})
+	var rows []model.CacheRule
+	if err := q.Order("priority ASC, id ASC").Offset((current - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+		s.failDB(c, err)
+		return
+	}
+	response.OK(c, extensionPage(rows, current, size, total))
 }
 
 // CacheRuleCreate 新增缓存规则。
