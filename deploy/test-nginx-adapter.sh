@@ -13,7 +13,7 @@ source "${ROOT}/deploy/install.sh"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf '  OK  %s\n' "$*"; }
 
-UPSTREAM_PORT=8080
+UPSTREAM_PORT=18080
 TAKE_443=1
 PANEL=bt
 ENGINE=nginx
@@ -43,8 +43,8 @@ EOF
 nginx_retarget_file "${WORKDIR}/bt-site.conf" 1 || true
 got=$(cat "${WORKDIR}/bt-site.conf")
 
-echo "$got" | grep -q 'listen 127.0.0.1:8080;' \
-  || fail "宝塔分行 server 的 listen 80 没有改写到 8080：$got"
+echo "$got" | grep -q 'listen 127.0.0.1:18080;' \
+  || fail "宝塔分行 server 的 listen 80 没有改写到 18080：$got"
 echo "$got" | grep -qE '^[[:space:]]*listen[[:space:]]+80' \
   && fail "listen 80 还在：$got"
 echo "$got" | grep -q '# \[GOWAF\].*listen \[::\]:80' \
@@ -79,6 +79,20 @@ cmp -s "${WORKDIR}/bt-site.conf" "${WORKDIR}/bt-site.conf.bak" \
   || fail "第二次改写不是幂等"
 pass "listen 改写幂等"
 
+# ---------- 3b. 旧版默认端口 8080 升级到 18080 ----------
+cat > "${WORKDIR}/legacy.conf" <<'EOF'
+server {
+    listen 127.0.0.1:8080;
+    server_name legacy.local;
+}
+EOF
+nginx_retarget_file "${WORKDIR}/legacy.conf" 0 || true
+grep -q 'listen 127.0.0.1:18080;' "${WORKDIR}/legacy.conf" \
+  || fail "旧版 8080 listen 没有升级到 18080：$(cat "${WORKDIR}/legacy.conf")"
+grep -qE '(^|[^0-9])8080([^0-9]|$)' "${WORKDIR}/legacy.conf" \
+  && fail "legacy 8080 listen 还在：$(cat "${WORKDIR}/legacy.conf")"
+pass "旧版 8080 listen 升级到 18080"
+
 # ---------- 4. 同行 server {（原生 nginx） ----------
 cat > "${WORKDIR}/native.conf" <<'EOF'
 server {
@@ -87,7 +101,7 @@ server {
 }
 EOF
 nginx_retarget_file "${WORKDIR}/native.conf" 0 || true
-grep -q 'listen 127.0.0.1:8080;' "${WORKDIR}/native.conf" \
+grep -q 'listen 127.0.0.1:18080;' "${WORKDIR}/native.conf" \
   || fail "同行 server { 没有改写"
 grep -q 'default_server' "${WORKDIR}/native.conf" \
   && fail "default_server 没有摘掉（多站点会冲突）"
@@ -101,11 +115,11 @@ server {
 }
 EOF
 nginx_retarget_file "${WORKDIR}/ssl-only.conf" 1 || true
-grep -q 'listen 127.0.0.1:8080;' "${WORKDIR}/ssl-only.conf" \
-  || fail "仅 443 的块没有改成 8080 明文：$got"
+grep -q 'listen 127.0.0.1:18080;' "${WORKDIR}/ssl-only.conf" \
+  || fail "仅 443 的块没有改成 18080 明文：$got"
 grep -qE '^[[:space:]]*listen[[:space:]]+443' "${WORKDIR}/ssl-only.conf" \
   && fail "仅 443 的 listen 还在"
-pass "仅 443 server 块改成 8080 明文"
+pass "仅 443 server 块改成 18080 明文"
 
 # ---------- 6. 宝塔分行 http { 注入 realip ----------
 NGINX_CONF="${WORKDIR}/nginx.conf"
@@ -165,8 +179,8 @@ cat > "${WORKDIR}/demo.apache.conf" <<'EOF'
 </VirtualHost>
 EOF
 retarget_vhosts
-grep -q '<VirtualHost 127.0.0.1:8080>' "${WORKDIR}/demo.apache.conf" \
-  || fail "Apache *:80 没有改写到 127.0.0.1:8080"
+grep -q '<VirtualHost 127.0.0.1:18080>' "${WORKDIR}/demo.apache.conf" \
+  || fail "Apache *:80 没有改写到 127.0.0.1:18080"
 grep -qE '^[[:space:]]*<VirtualHost[[:space:]]+\*:80>' "${WORKDIR}/demo.apache.conf" \
   && fail "Apache *:80 还在"
 grep -qF 'RewriteCond %{HTTP:X-Forwarded-Proto} !^https$' "${WORKDIR}/demo.apache.conf" \
@@ -208,7 +222,7 @@ backup_vhost_files
 grep -q 'listen 80 default_server' "${BK_DIR}/vhost/default" \
   || fail "备份没有 default 原文"
 nginx_retarget_file "${SITE}/default" 0 || true
-grep -q 'listen 127.0.0.1:8080' "${AVAIL}/default" \
+grep -q 'listen 127.0.0.1:18080' "${AVAIL}/default" \
   || fail "改写符号链接没有写到 sites-available"
 restore_vhost_files "$BK_DIR"
 grep -q 'listen 80 default_server' "${AVAIL}/default" \

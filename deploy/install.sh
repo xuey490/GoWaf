@@ -3,7 +3,7 @@
 # GoWAF 一键部署 / 运维脚本（全平台：宝塔 / 1Panel / 小皮 / 原生 Nginx·Apache）
 #
 # 核心事实：GoWAF 是「反向代理型」WAF，它必须站在 Web 服务器前面。
-# 所以部署动作只有一件事——把 80/443 交给 gowaf，让后端引擎退到 127.0.0.1:8080。
+# 所以部署动作只有一件事——把 80/443 交给 gowaf，让后端引擎退到 127.0.0.1:18080。
 # 其余都是围绕这件事的安全措施：备份、configtest、失败自动回滚、端口漂移自愈。
 #
 # 用法：
@@ -23,7 +23,7 @@
 # 参数：
 #   --binary PATH   指定 gowaf 二进制（默认找同目录 gowaf-linux-amd64 / gowaf-linux-arm64 / gowaf）
 #   --rules PATH    指定规则文件（不指定则保留服务器上已有的，避免覆盖你的调优）
-#   --upstream-port N   后端引擎回退端口，默认 8080
+#   --upstream-port N   后端引擎回退端口，默认 18080
 #   --http-only     只接管 80，443 完全不动（最保守的上线方式）
 #   --cloudflare    站点挂在 Cloudflare 小云朵后面：把 CF 回源网段写入 trusted_proxies，
 #                   使限流/封禁/日志按真实访客 IP 计算（否则会按 CF 节点 IP，一封一大片）
@@ -69,7 +69,7 @@ OP1_VHOST_DIR="${OP1_HOME}/conf/conf.d"
 OP1_WWW="/opt/1panel/www"
 OP1_DEFAULT_DIR="${OP1_HOME}/conf/default"   # 1Panel 默认站点（listen 80/443 default_server），host 网络模式下必须一并改写
 
-UPSTREAM_PORT=8080
+UPSTREAM_PORT=18080
 ADMIN_PORT=8899
 FORCE=0
 QUIET=0
@@ -330,14 +330,14 @@ detect_env() {
   fi
 
   # --- 端口占用 ---
-  # 8080 被占用有两种完全不同的含义，不能一刀切：
+  # 回退端口被占用有两种完全不同的含义，不能一刀切：
   #   a) 首次部署，别的程序占着 → 必须换端口，否则后端引擎退不下来
-  #   b) 已经部署过，引擎正按上次的要求蹲在 8080 上 → 这是稳态，重装时必须放行
+  #   b) 已经部署过，引擎正按上次的要求蹲在 ${UPSTREAM_PORT} 上 → 这是稳态，重装时必须放行
   # （重装时最容易被 b 误伤，报「无法作为回退端口」然后让人白停服务）
   if port_listening "$UPSTREAM_PORT"; then
-    # 稳态判定：配置已生成且 8080 由 web 引擎持有 = 上次部署让引擎退到这里。
+    # 稳态判定：配置已生成且该端口由 web 引擎持有 = 上次部署让引擎退到这里。
     # 不再要求 gowaf.service 必须存在——上次安装可能在中断后留下「半安装」状态，
-    # 此时引擎已经蹲在 8080 上等 WAF 接管，把它当占用者拒掉反而装不下去。
+    # 此时引擎已经蹲在 ${UPSTREAM_PORT} 上等 WAF 接管，把它当占用者拒掉反而装不下去。
     if [[ -f $GW_CONF ]] && port_held_by_web "$UPSTREAM_PORT"; then
       info "端口 ${UPSTREAM_PORT}：后端引擎已按上次部署退到这里（重装正常态，无需停服务）"
     else
@@ -896,7 +896,7 @@ apache_reload() {
 }
 
 # ---------------------------------------------------------------- 端口检查
-# 只匹配精确端口：:80 不能命中 :8080
+# 只匹配精确端口：:80 不能命中 :8080、:18080
 port_listening() {
   ss -lnt 2>/dev/null | awk -v p=":$1" 'NR > 1 { n = split($4, a, ":"); if (":" a[n] == p) f = 1 } END { exit(f ? 0 : 1) }'
 }
@@ -906,7 +906,7 @@ port_holder() {
   ss -lntp 2>/dev/null | awk -v p=":$1" 'NR > 1 { n = split($4, a, ":"); if (":" a[n] == p) print "    " $4 "  " $6 }'
 }
 
-# 该端口是不是被后端引擎自己占着（重装时 8080 归 httpd/nginx 是正常态）
+# 该端口是不是被后端引擎自己占着（重装时回退端口归 httpd/nginx 是正常态）
 port_held_by_web() {
   ss -lntp 2>/dev/null | awk -v p=":$1" 'NR > 1 { n = split($4, a, ":"); if (":" a[n] == p && $0 ~ /httpd|apache2|nginx|openresty/) f = 1 } END { exit(f ? 0 : 1) }'
 }
@@ -1077,12 +1077,14 @@ retarget_vhosts() {
     [[ -f $f ]] || continue
     before=$(md5sum "$f" | awk '{print $1}')
     # 直接 sed 全部替换，已经改过的行不会匹配，天然幂等；
-    # 不能用「文件里已有 8080 就跳过整文件」——宝塔可能往同一文件追加新的 *:80。
+    # 不能用「文件里已有 ${UPSTREAM_PORT} 就跳过整文件」——宝塔可能往同一文件追加新的 *:80。
     # 锚行首：注释掉的 <VirtualHost *:443> 不能被误改。
     sed -i -E "s/^([[:space:]]*)<VirtualHost[[:space:]]+\*:80[[:space:]]*>/\\1<VirtualHost 127.0.0.1:${UPSTREAM_PORT}>/g" "$f"
     sed -i -E "s/^([[:space:]]*)<VirtualHost[[:space:]]+\*:8080[[:space:]]*>/\\1<VirtualHost 127.0.0.1:${UPSTREAM_PORT}>/g" "$f"
+    # 兼容旧版默认端口：8080 时代的部署残留统一升级到当前回退端口（幂等）
+    sed -i -E "s/^([[:space:]]*)<VirtualHost[[:space:]]+127\.0\.0\.1:8080[[:space:]]*>/\\1<VirtualHost 127.0.0.1:${UPSTREAM_PORT}>/g" "$f"
     # 宝塔的「强制 HTTPS」段用 `RewriteCond %{SERVER_PORT} !^443$` 判断，而 WAF 终止
-    # TLS 后走 8080 明文转发——端口永远不是 443，https 访客也会被 301 到自身，
+    # TLS 后走回退端口明文转发——端口永远不是 443，https 访客也会被 301 到自身，
     # 造成 ERR_TOO_MANY_REDIRECTS 死循环。补一条 X-Forwarded-Proto 条件：
     # WAF 传来的 https 请求不跳，真正的 http 直连仍然 301 到 https。幂等。
     awk '
@@ -1269,7 +1271,7 @@ restore_web_from() {
 
   step "从备份还原引擎配置（${bd}）"
   # 不再用 || true：还原失败必须让 rollback 整体失败，
-  # 否则会出现「看似回滚了，其实端口还卡在 8080」的假成功。
+  # 否则会出现「看似回滚了，其实端口还卡在上次部署的回退端口上」的假成功。
   cp -a "${bd}/$(basename "$mainconf")" "$mainconf" || return 1
   if [[ $ENGINE == apache && -f "${bd}/ports.conf" && -f "$(dirname "$mainconf")/ports.conf" ]]; then
     cp -a "${bd}/ports.conf" "$(dirname "$mainconf")/ports.conf" || return 1
@@ -1357,10 +1359,10 @@ nginx_fingerprint() {
 #                                                                  天然解决多站点 default_server 冲突，
 #                                                                  未知 Host 由 WAF 的兜底站点接管）
 #   listen [::]:80;          → 注释（WAF 不接管 IPv6，留着会重复绑定）
-#   listen 443 ssl ...;      → 所在 server 块同时有 80 listen：注释（TLS 已由 WAF 终止，明文走 8080）
+#   listen 443 ssl ...;      → 所在 server 块同时有 80 listen：注释（TLS 已由 WAF 终止，明文走 UPSTREAM_PORT）
 #                              块里只有 443 listen：改为 127.0.0.1:UPSTREAM_PORT 明文
 #                                （不能注释——无 listen 的 server 块默认绑 *:80，会和 WAF 打架）
-#   listen 8080 / unix:      → 原样保留（幂等重入、特殊监听）
+#   listen 8080 / unix:      → 8080 是旧版默认回退端口，升级时统一改写到当前 UPSTREAM_PORT；unix: 原样保留
 #
 # 宝塔/小皮模板是 `server` 与 `{` 分行写，不能只认同一行的 `server {`。
 nginx_retarget_file() {
@@ -1388,6 +1390,9 @@ nginx_retarget_file() {
               sub(/^[[:space:]]*/, "# [GOWAF] ", line)
             } else {
               sub(/listen[[:space:]]+((\*|0\.0\.0\.0):)?80([[:space:]][^;]*)?[[:space:]]*;/,
+                  "listen 127.0.0.1:" port ";", line)
+              # 旧版默认回退端口 8080：升级时统一改写到当前端口（幂等；80→8080 的精确匹配不会误伤）
+              sub(/listen[[:space:]]+127\.0\.0\.1:8080[[:space:]]*;/,
                   "listen 127.0.0.1:" port ";", line)
             }
             print line
@@ -1454,7 +1459,7 @@ nginx_retarget_file() {
 
 # 强制 HTTPS 死循环修复（nginx 版，与 Apache 的 RewriteCond 修复同源）：
 # 宝塔/小皮模板常用 `if ($server_port !~ ^443$)` 或 `if ($scheme = http)` 跳 https，
-# WAF 以明文转 8080 后两者永远成立 → https 访客被 301 到自身，ERR_TOO_MANY_REDIRECTS。
+# WAF 以明文转回退端口后两者永远成立 → https 访客被 301 到自身，ERR_TOO_MANY_REDIRECTS。
 # 改用 X-Forwarded-Proto 判断：WAF 传来的 https 不跳，真正的 http 仍然 301。幂等。
 nginx_fix_https_loop() {
   local f n=0
@@ -1524,7 +1529,8 @@ nginx_inject_realip() {
 }
 
 # 1Panel 专用：OpenResty 是容器，改宿主 compose 的端口发布映射而不是容器内 listen。
-#   "80:80" → "8080:80"（宿主 8080 → 容器 80，WAF 上游填 127.0.0.1:8080）
+#   "80:80" → "${UPSTREAM_PORT}:80"（宿主回退端口 → 容器 80，WAF 上游填 127.0.0.1:${UPSTREAM_PORT}）
+#   "8080:80" → "${UPSTREAM_PORT}:80"（旧版默认端口升级，幂等）
 #   "443:443" → 注释（TLS 由 WAF 终止，容器不再需要 443）
 nginx_1panel_remap() {
   local compose="${OP1_HOME}/docker-compose.yml"
@@ -1536,6 +1542,7 @@ nginx_1panel_remap() {
   cp -a "$compose" "${compose}.gowaf.bak"
   sed -i -E \
     -e "s/(\"?)80:80(\"?)/\1${UPSTREAM_PORT}:80\2/" \
+    -e "s/(\"?)8080:80(\"?)/\1${UPSTREAM_PORT}:80\2/" \
     -e 's/^([[:space:]]*-?[[:space:]]*"?)443:443("?[[:space:]]*)$/# [GOWAF] \1443:443\2/' \
     "$compose"
   grep -qE "${UPSTREAM_PORT}:80" "$compose" || die "compose 端口映射改写失败，已留备份 ${compose}.gowaf.bak"
@@ -2226,7 +2233,7 @@ cmd_resync() {
   [[ -f $GW_SYNC_OFF ]] && return 0
   [[ -f $GW_CONF ]] || return 0
   # gowaf 没在跑就别动引擎：此时 80 由引擎持有是正常状态，
-  # 强行改回 8080 会造成 80 无人监听、站点直接挂。
+  # 强行改回回退端口会造成 80 无人监听、站点直接挂。
   systemctl is-active --quiet gowaf || return 0
 
   # 漂移检测与纠正都依赖 detect_env 的探测结果，

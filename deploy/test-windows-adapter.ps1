@@ -256,12 +256,12 @@ if (Invoke-Detect $phpApacheRoot 'phpstudy' 'apache') {
     Patch-ApacheVhosts
     $vh = Join-Path $phpApacheRoot 'phpstudy_pro/Extensions/Apache2.4.39/conf/vhosts/demo.conf'
     $httpd = Join-Path $phpApacheRoot 'phpstudy_pro/Extensions/Apache2.4.39/conf/httpd.conf'
-    Assert-File $vh '<VirtualHost 127\.0\.0\.1:8080>' 'VirtualHost *:80 → 127.0.0.1:8080'
+    Assert-File $vh '<VirtualHost 127\.0\.0\.1:18080>' 'VirtualHost *:80 → 127.0.0.1:18080'
     Assert-NotFile $vh '(?m)^\s*<VirtualHost\s+\*:80>' '不再保留 *:80'
     Assert-File $vh '# \[GOWAF\].*<VirtualHost \*:443>' '*:443 整段注释'
     Assert-File $vh 'X-Forwarded-Proto' '强制 HTTPS 补 X-Forwarded-Proto'
     Assert-File $httpd '# \[GOWAF\] Listen 80' 'httpd.conf Listen 80 已注释'
-    Assert-File $httpd 'Listen 127\.0\.0\.1:8080' '注入 Listen 8080'
+    Assert-File $httpd 'Listen 127\.0\.0\.1:18080' '注入 Listen 18080'
     $orig = Get-Content $vh -Raw
     Patch-ApacheVhosts
     if ((Get-Content $vh -Raw) -eq $orig) { Pass 'Apache 改写幂等' } else { Fail 'Apache 第二次改写改变了文件' }
@@ -272,7 +272,7 @@ if (Invoke-Detect $phpNginxRoot 'phpstudy' 'nginx') {
     Pass "探测到 $($script:EngineLabel)"
     Patch-NginxVhosts
     $vh = Join-Path $phpNginxRoot 'phpstudy_pro/Extensions/Nginx1.15.11/conf/vhosts/demo.conf'
-    Assert-File $vh 'listen 127\.0\.0\.1:8080;' 'listen 80 → 127.0.0.1:8080'
+    Assert-File $vh 'listen 127\.0\.0\.1:18080;' 'listen 80 → 127.0.0.1:18080'
     Assert-NotFile $vh '(?m)^\s*listen\s+80;' '不再保留 listen 80'
     Assert-File $vh '# \[GOWAF\].*listen 443 ssl' '同块 443 已注释'
     Assert-File $vh 'http_x_forwarded_proto' '强制 HTTPS 改 X-Forwarded-Proto'
@@ -285,7 +285,7 @@ if (Invoke-Detect $btApacheRoot 'bt' 'apache') {
     Patch-ApacheVhosts
     $vh = Join-Path $btApacheRoot 'BtSoft/apache/conf/vhost/demo.local.conf'
     $httpd = Join-Path $btApacheRoot 'BtSoft/apache/conf/httpd.conf'
-    Assert-File $vh '<VirtualHost 127\.0\.0\.1:8080>' '宝塔 Apache *:80 改写'
+    Assert-File $vh '<VirtualHost 127\.0\.0\.1:18080>' '宝塔 Apache *:80 改写'
     Assert-File $vh '# \[GOWAF\].*<VirtualHost \*:443>' '宝塔 Apache *:443 注释'
     Assert-File $vh 'X-Forwarded-Proto' '宝塔强制 HTTPS 修复'
     Assert-File $httpd '# \[GOWAF\] Listen 80' '宝塔 httpd.conf Listen 80'
@@ -296,7 +296,7 @@ if (Invoke-Detect $btNginxRoot 'bt' 'nginx') {
     Pass "探测到 $($script:EngineLabel)"
     Patch-NginxVhosts
     $vh = Join-Path $btNginxRoot 'BtSoft/nginx/conf/vhost/demo.local.conf'
-    Assert-File $vh 'listen 127\.0\.0\.1:8080;' '宝塔 listen 80 改写（无 IP 前缀）'
+    Assert-File $vh 'listen 127\.0\.0\.1:18080;' '宝塔 listen 80 改写（无 IP 前缀）'
     Assert-NotFile $vh '(?m)^\s*listen\s+80;' '宝塔 listen 80 已去掉'
     Assert-File $vh '# \[GOWAF\].*listen \[::\]:80' 'IPv6 listen 80 注释'
     Assert-File $vh '# \[GOWAF\].*listen 443 ssl' '宝塔 443 ssl 注释'
@@ -310,12 +310,12 @@ if (Invoke-Detect $sysApacheRoot 'system' 'apache') {
     Patch-ApacheVhosts
     $vh = Join-Path $sysApacheRoot 'Apache24/conf/extra/httpd-vhosts.conf'
     $httpd = Join-Path $sysApacheRoot 'Apache24/conf/httpd.conf'
-    Assert-File $vh '<VirtualHost 127\.0\.0\.1:8080>' '原生 extra/httpd-vhosts.conf *:80'
+    Assert-File $vh '<VirtualHost 127\.0\.0\.1:18080>' '原生 extra/httpd-vhosts.conf *:80'
     Assert-File $vh 'ServerName shop.local' '第二个 vhost 还在'
     Assert-File $vh '# \[GOWAF\].*<VirtualHost \*:443>' '原生 *:443 注释'
     Assert-File $httpd '# \[GOWAF\] Listen 80' '原生 Listen 80 注释'
     Assert-File $httpd '# \[GOWAF\] Listen 443' '原生 Listen 443 注释'
-    Assert-File $httpd 'Listen 127\.0\.0\.1:8080' '原生注入 Listen 8080'
+    Assert-File $httpd 'Listen 127\.0\.0\.1:18080' '原生注入 Listen 18080'
 }
 
 Write-Host "`n== 6. 原生 Windows Nginx =="
@@ -324,9 +324,9 @@ if (Invoke-Detect $sysNginxRoot 'system' 'nginx') {
     Patch-NginxVhosts
     $main = Join-Path $sysNginxRoot 'nginx/conf/nginx.conf'
     $site = Join-Path $sysNginxRoot 'nginx/conf/conf.d/shop.conf'
-    Assert-File $main 'listen 127\.0\.0\.1:8080;' '原生 nginx.conf default_server 改写'
-    Assert-NotFile $main 'default_server' '摘掉 default_server（多站点 8080 冲突）'
-    Assert-File $site 'listen 127\.0\.0\.1:8080;' 'conf.d/shop.conf listen 80 改写'
+    Assert-File $main 'listen 127\.0\.0\.1:18080;' '原生 nginx.conf default_server 改写'
+    Assert-NotFile $main 'default_server' '摘掉 default_server（多站点 18080 冲突）'
+    Assert-File $site 'listen 127\.0\.0\.1:18080;' 'conf.d/shop.conf listen 80 改写'
     Assert-File $site 'server_name shop.local' 'shop.local 仍在'
     Test-NginxSyntax $main
 }
@@ -396,7 +396,7 @@ Detect-Engine
 if ($script:Engine -eq 'nginx' -and $script:VhostDir -eq (Join-Path $deepConfDir 'conf.d')) {
     Pass "-VhostDir 接管完全自定义 nginx"
     Patch-NginxVhosts
-    Assert-File (Join-Path $deepConfDir 'conf.d/shop.conf') 'listen 127\.0\.0\.1:8080;' '自定义路径 listen 80 已改写'
+    Assert-File (Join-Path $deepConfDir 'conf.d/shop.conf') 'listen 127\.0\.0\.1:18080;' '自定义路径 listen 80 已改写'
 } else {
     Fail "指定 -VhostDir 后引擎是 $($script:EngineLabel) 目录 $($script:VhostDir)"
 }

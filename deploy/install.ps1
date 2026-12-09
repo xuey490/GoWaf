@@ -12,7 +12,7 @@
 #   .\install.ps1 uninstall              # rollback + 删服务 + 删数据目录
 #   .\install.ps1 status                 # 服务与端口状态
 #
-# 拓扑：gowaf 占宿主 80/443（TLS 终止）→ 引擎退守 127.0.0.1:8080（明文）
+# 拓扑：gowaf 占宿主 80/443（TLS 终止）→ 引擎退守 127.0.0.1:18080（明文）
 # 降级说明：IIS 没有 realip 模块，后端应用看到的客户端 IP 是 127.0.0.1；
 #           WAF 在边缘看到的是真实 IP，限流/封禁不受影响。
 #
@@ -43,7 +43,7 @@ param(
 
     [switch]$HttpOnly,
     [switch]$Force,
-    [int]$UpstreamPort = 8080,
+    [int]$UpstreamPort = 18080,
     [int]$AdminPort = 8899
 )
 
@@ -788,6 +788,7 @@ function Patch-ApacheVhosts {
         $orig = $c
         $c = [regex]::Replace($c, '(?m)^(\s*)<VirtualHost\s+\*:80\s*>', "`$1<VirtualHost 127.0.0.1:$UpstreamPort>")
         $c = [regex]::Replace($c, '(?m)^(\s*)<VirtualHost\s+\*:8080\s*>', "`$1<VirtualHost 127.0.0.1:$UpstreamPort>")
+        $c = [regex]::Replace($c, '(?m)^(\s*)<VirtualHost\s+127\.0\.0\.1:8080\s*>', "`$1<VirtualHost 127.0.0.1:$UpstreamPort>")
         $c = Repair-ApacheHttpsLoop $c
         if (-not $HttpOnly) {
             $c = Disable-SslVhostsInText $c
@@ -823,6 +824,12 @@ function Patch-NginxVhosts {
                 $n = "# [GOWAF] $($l.TrimStart())"
             }
             elseif (Test-NginxListen80 $l) {
+                $indent = ''
+                if ($l -match '^(\s*)') { $indent = $Matches[1] }
+                $n = "${indent}listen 127.0.0.1:$UpstreamPort;"
+            }
+            elseif ($l -match '^\s*listen\s+127\.0\.0\.1:8080\s*;') {
+                # 旧版默认回退端口 8080：升级时统一改写到当前端口（幂等）
                 $indent = ''
                 if ($l -match '^(\s*)') { $indent = $Matches[1] }
                 $n = "${indent}listen 127.0.0.1:$UpstreamPort;"
