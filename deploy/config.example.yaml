@@ -40,14 +40,15 @@ storage:
   sample_rate: 0.01               # 正常请求采样 1%，拦截全量记录
 
 # 首次启动写入的站点，之后以控制台/数据库为准
+# 回源统一走 127.0.0.1:18080（默认回退端口，避开 8080 常见占用）
 sites:
   - name: "官网"
     hosts: ["www.example.com", "example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
     behind_cdn: "cloudflare"      # 开了小橙云就填 cloudflare，直连留空
   - name: "商城"
     hosts: ["shop.example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
     # behind_cdn 留空 = 直连。只用于风险自检：
     # 填了 cloudflare 但 server.trusted_proxies 里没有 CF 回源网段时，
     # 启动日志和控制台首页都会告警（此时真实 IP 会退化成 CF 节点 IP，误封一大片）。

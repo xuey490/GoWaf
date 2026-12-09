@@ -19,12 +19,12 @@ http {
 
         # 静态资源直接旁路检测（与 engine.crs.skip_static 同思路）
         location ~* \.(css|js|png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|mp4)$ {
-            proxy_pass http://127.0.0.1:8080;
+            proxy_pass http://127.0.0.1:18080;
         }
 
         location / {
             access_by_lua_file /etc/nginx/waf_detect.lua;
-            proxy_pass http://127.0.0.1:8080;
+            proxy_pass http://127.0.0.1:18080;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
         }

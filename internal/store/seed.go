@@ -397,7 +397,7 @@ func (s *Store) SeedDemoData() error {
 		if err := s.gorm.Create(&model.Site{
 			Name:          "演示站点",
 			Hosts:         string(hosts),
-			Upstream:      "http://127.0.0.1:8080",
+			Upstream:      "http://127.0.0.1:18080",
 			Enabled:       1,
 			DetectBody:    1,
 			MaxBodyBytes:  262144,
@@ -466,7 +466,7 @@ func (s *Store) SeedDemoData() error {
 		ip := fmt.Sprintf("198.51.100.%d", (i%250)+1)
 		_, err := stmt.Exec(ts, "演示站点", ip, "GET", "demo.example.com", p, "",
 			status, action, score, category, `[]`, uas[i%len(uas)], "", fmt.Sprintf("demo-%06d", i),
-			int64(300+i%900), "http://127.0.0.1:8080", "", int64(200+i%3000))
+			int64(300+i%900), "http://127.0.0.1:18080", "", int64(200+i%3000))
 		if err != nil {
 			_ = stmt.Close()
 			_ = tx.Rollback()

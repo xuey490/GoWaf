@@ -35,7 +35,7 @@ storage:
 sites:
   - name: "本地演示站"
     hosts: ["localhost", "127.0.0.1", "demo.local"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
 
 engine:
   mode: "protect"           # 开发期直接开拦截，方便验证
