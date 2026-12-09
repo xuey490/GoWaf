@@ -53,7 +53,7 @@
 
 三个必须提前想清楚的问题，决定了整个方案的形态：
 
-1. **WAF 必须终止 TLS**。如果 HTTPS 仍在 Apache 上终止，Go 只能看到密文，除四层限速外什么都检测不了。因此方案里 WAF 接管 443，Apache 降级为只监听 `127.0.0.1:8080` 的明文后端。
+1. **WAF 必须终止 TLS**。如果 HTTPS 仍在 Apache 上终止，Go 只能看到密文，除四层限速外什么都检测不了。因此方案里 WAF 接管 443，Apache 降级为只监听 `127.0.0.1:18080` 的明文后端。
 2. **WAF 不能成为单点故障**。进程崩溃、上游超时、规则写错，都必须有兜底：`recover`、健康检查、观察模式、秒级回滚脚本。
 3. **误报比漏报更致命**。一次错误的拦截可能打掉支付回调或后台登录。所以默认先跑 3～7 天 **observe（只记录不拦截）**，用真实流量校准阈值，再切 protect。
 
@@ -87,7 +87,7 @@
 现有若干站点部署在同一台（或几台）宝塔面板服务器上，形态统一为 **前后端分离**：
 
 - Apache 监听 `0.0.0.0:80`（以及 443），按 `ServerName` 做虚拟主机；
-- Apache 通过 `ProxyPass` / `mod_proxy` 把请求转发到本机不同端口：`8080`（站点 A 后端）、`8081`（站点 B 后端）、`8082`（站点 C 后端）；
+- Apache 通过 `ProxyPass` / `mod_proxy` 把请求转发到本机不同端口：`18080`（站点 A 后端）、`18081`（站点 B 后端）、`18082`（站点 C 后端）；
 - 前端静态资源由 Apache 直接托管，接口请求走后端；
 - 面板、防火墙、SSL 证书都由宝塔管理。
 
@@ -247,7 +247,7 @@ GET /shell.php           (UA: sqlmap/1.7.2#stable)
   ┌───────────┐      ┌─────────────┐      ┌──────────────┐
   │  Apache   │      │   SQLite    │      │ Go-WAF 控制面 │
   │ 127.0.0.1 │      │  WAL 模式   │◄────►│ 127.0.0.1:8899│
-  │   :8080   │      │  events     │      │  Gin + JWT    │
+  │   :18080  │      │  events     │      │  Gin + JWT    │
   └─────┬─────┘      │  rules      │      │  Vue3 dist    │
         │            │  stats_1m   │      └──────┬────────┘
         ├─► :8081 站点A 后端         └─────────────┘        │
@@ -317,19 +317,19 @@ GET /shell.php           (UA: sqlmap/1.7.2#stable)
 | 80 | `0.0.0.0` | WAF HTTP 入口（兼 ACME 验证、跳转 443） | 是 |
 | 443 | `0.0.0.0` | WAF HTTPS 入口（TLS 终止） | 是 |
 | 8899 | `127.0.0.1` | 控制台 + API | **否**（SSH 隧道或 Nginx 反代 + Basic Auth） |
-| 8080 | `127.0.0.1` | Apache 新监听端口 | 否 |
-| 8081/8082/8083 | `127.0.0.1` | 各站点后端应用 | 否 |
+| 18080 | `127.0.0.1` | Apache 新监听端口（回退端口，8080 易被其他服务占用） | 否 |
+| 18081/18082/18083 | `127.0.0.1` | 各站点后端应用 | 否 |
 
 > 很多教程会让 8899 直接监听 `0.0.0.0`，这是很危险的：一旦控制台有未授权漏洞，攻击者可以直接关掉防护、封掉你的 IP。**默认必须是 127.0.0.1**，需要远程访问时用 `ssh -L 8899:127.0.0.1:8899`。
 
 ### 3.5 接入方式（已选定）：Apache 整体后移，WAF 接管全部入口流量
 
-**决策：采用「WAF 前置 + Apache 后移」模式。** WAF 接管 80/443，成为唯一的公网入口；Apache 不再监听公网，改为监听 `127.0.0.1:8080`，原有的 vhost、`ProxyPass`、静态资源、PHP-FPM 配置**全部保留**，只是换了监听地址和端口。
+**决策：采用「WAF 前置 + Apache 后移」模式。** WAF 接管 80/443，成为唯一的公网入口；Apache 不再监听公网，改为监听 `127.0.0.1:18080`，原有的 vhost、`ProxyPass`、静态资源、PHP-FPM 配置**全部保留**，只是换了监听地址和端口。
 
 这样选的理由：
 
 - **改造面最小**：Apache 的站点配置、伪静态、目录权限、SSL 证书申请流程都不用推翻，只改 `Listen` 和 vhost 的绑定地址。
-- **职责清晰**：WAF 只管"看流量、拦坏人"，Apache 继续管"托管静态资源、跑 PHP、按域名分发到 8080/8081/8082 后端"。
+- **职责清晰**：WAF 只管"看流量、拦坏人"，Apache 继续管"托管静态资源、跑 PHP、按域名分发到 18080/18081/18082 后端"。
 - **可回滚**：出问题时把 Apache 的 `Listen` 改回 80、停掉 WAF 即可，业务代码零改动。
 - **HTTPS 可检测**：TLS 在 WAF 终止，注入、扫描、CC 全部可见；如果让 Apache 继续终止 TLS，WAF 只能看到密文，等于白做。
 
@@ -342,12 +342,12 @@ GET /shell.php           (UA: sqlmap/1.7.2#stable)
 ┌──────────────────────────────────────────────┐
 │ Go-WAF                                        │
 │  证书: /www/server/panel/vhost/cert/<域名>/   │
-│  站点: Host → 127.0.0.1:8080（统一入口）      │
+│  站点: Host → 127.0.0.1:18080（统一入口）      │
 └───────────────────┬──────────────────────────┘
                     │ HTTP/1.1 明文，带 X-Forwarded-*
                     ▼
 ┌──────────────────────────────────────────────┐
-│ Apache  127.0.0.1:8080                        │
+│ Apache  127.0.0.1:18080                        │
 │  按 ServerName 匹配的原有 vhost               │
 │  ProxyPass /api → 127.0.0.1:8081（站点A 后端）│
 │  ProxyPass /api → 127.0.0.1:8082（站点B 后端）│
@@ -365,7 +365,7 @@ GET /shell.php           (UA: sqlmap/1.7.2#stable)
 | --- | --- | --- | --- |
 | WAF HTTP | — | `0.0.0.0:80` | 公网入口，兼 ACME HTTP-01 验证 |
 | WAF HTTPS | — | `0.0.0.0:443` | 公网入口，SNI 多证书 |
-| Apache HTTP | `0.0.0.0:80` | `127.0.0.1:8080` | 只允许本机访问 |
+| Apache HTTP | `0.0.0.0:80` | `127.0.0.1:18080` | 只允许本机访问 |
 | Apache HTTPS | `0.0.0.0:443` | **关闭** | 证书交给 WAF，避免端口冲突 |
 | 站点后端 | `127.0.0.1:8081` 等 | 不变 | 保持现状 |
 | 控制台 | — | `127.0.0.1:8899` | 不对公网暴露 |
@@ -375,12 +375,12 @@ Apache 侧需要改三处（宝塔环境下的具体路径见第 13 章）：
 ```apache
 # 1) 主配置：监听地址后移
 # /www/server/apache/conf/httpd.conf
-Listen 127.0.0.1:8080
+Listen 127.0.0.1:18080
 # 原来的 Listen 80 / Listen 443 全部注释掉
 
 # 2) vhost：绑定地址跟着改，SSL 关闭
 # /www/server/panel/vhost/apache/<域名>.conf
-<VirtualHost 127.0.0.1:8080>
+<VirtualHost 127.0.0.1:18080>
     ServerName www.example.com
     DocumentRoot /www/wwwroot/example/dist
     ProxyPass        /api  http://127.0.0.1:8081/api
@@ -525,7 +525,7 @@ func (r *Router) Match(host string) *Site {
 
 **坑点**：
 
-- `Host` 头可能带端口（`example.com:8080`）或非法字符，必须校验：只允许 `[a-z0-9.-]`，长度 ≤ 253。
+- `Host` 头可能带端口（`example.com:18080`）或非法字符，必须校验：只允许 `[a-z0-9.-]`，长度 ≤ 253。
 - HTTP/1.0 请求可能没有 `Host`，直接 400。
 - 未匹配到站点的请求不要转发到默认后端，否则会被扫描器当成"任意 Host 都能打到业务"，也可能造成 Host 头攻击。
 
@@ -1439,7 +1439,7 @@ CREATE TABLE IF NOT EXISTS sites (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     name            TEXT NOT NULL,
     hosts           TEXT NOT NULL,          -- JSON: ["www.a.com","a.com"]
-    upstream        TEXT NOT NULL,          -- http://127.0.0.1:8080
+    upstream        TEXT NOT NULL,          -- http://127.0.0.1:18080
     enabled         INTEGER NOT NULL DEFAULT 1,
     detect_body     INTEGER NOT NULL DEFAULT 1,
     max_body_bytes  INTEGER NOT NULL DEFAULT 262144,
@@ -2037,10 +2037,10 @@ storage:
 sites:
   - name: "官网"
     hosts: ["www.example.com", "example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
   - name: "商城"
     hosts: ["shop.example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
 
 engine:
   mode: "observe"                     # observe | protect
@@ -3348,8 +3348,8 @@ Go 运行时：
 # 安装 hey
 go install github.com/rakyll/hey@latest
 
-# 基线：直连 Apache（改 hosts 指向 8080）
-hey -n 200000 -c 200 -H "Host: www.example.com" http://127.0.0.1:8080/api/ping
+# 基线：直连 Apache（改 hosts 指向 18080）
+hey -n 200000 -c 200 -H "Host: www.example.com" http://127.0.0.1:18080/api/ping
 
 # 对比：经过 WAF
 hey -n 200000 -c 200 -H "Host: www.example.com" http://127.0.0.1/api/ping
@@ -3611,7 +3611,7 @@ echo $BK > /root/waf-backup-path.txt
 
 ```apache
 # 原来：Listen 80
-Listen 127.0.0.1:8080
+Listen 127.0.0.1:18080
 
 # 原来：Listen 443（如果有）
 # Listen 443
@@ -3636,7 +3636,7 @@ grep -l "VirtualHost \*:80" *.conf
 ```
 改为
 ```apache
-<VirtualHost 127.0.0.1:8080>
+<VirtualHost 127.0.0.1:18080>
 ```
 
 带 SSL 的站点，整段 `<VirtualHost *:443>` 注释掉（用 `<!-- -->` 不行，Apache 用 `#` 逐行注释，或直接删掉该段，备份里有）。
@@ -3664,7 +3664,7 @@ LogFormat "%a %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\" %D" comb
 ```bash
 /www/server/apache/bin/httpd -t
 systemctl restart httpd
-ss -lntp | grep 8080     # 应该看到 127.0.0.1:8080
+ss -lntp | grep 18080   # 应该看到 127.0.0.1:18080
 ```
 
 此时公网 80 已经不通了（Apache 退到内网），必须在几分钟内完成下一步。
@@ -3683,7 +3683,7 @@ server:
 sites:
   - name: "官网"
     hosts: ["www.example.com", "example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
     detect_body: true
     max_body_bytes: 262144
     whitelist_paths:
@@ -3691,7 +3691,7 @@ sites:
       - "/.well-known/acme-challenge/*"
   - name: "商城"
     hosts: ["shop.example.com"]
-    upstream: "http://127.0.0.1:8080"
+    upstream: "http://127.0.0.1:18080"
     detect_body: true
     whitelist_paths: ["/api/wx/callback"]
 ```
@@ -3704,10 +3704,10 @@ cp /www/server/gowaf/deploy/gowaf.service /etc/systemd/system/gowaf.service
 systemctl daemon-reload
 systemctl enable --now gowaf
 systemctl status gowaf --no-pager
-ss -lntp | grep -E ':(80|443|8899)\s'
+ss -lntp | grep -E ':(80|443|18080|8899)\s'
 ```
 
-期望输出：80/443 是 gowaf，8080 是 httpd，8899 是 gowaf（仅 127.0.0.1）。
+期望输出：80/443 是 gowaf，18080 是 httpd，8899 是 gowaf（仅 127.0.0.1）。
 
 ### 13.6 第四步：验证清单
 
@@ -3756,7 +3756,7 @@ ss -lntp | grep -E ':(80|443)\s'
 | 事项 | 说明 |
 | --- | --- |
 | 面板端口 | 宝塔面板默认 `8888`，与 WAF 无关，不要动 |
-| 网站 SSL 页 | 在面板里开关 SSL 会**重写 vhost**，把我们改的 `127.0.0.1:8080` 覆盖回 `*:80`。切换后不要再从面板操作 SSL |
+| 网站 SSL 页 | 在面板里开关 SSL 会**重写 vhost**，把我们改的 `127.0.0.1:18080` 覆盖回 `*:80`。切换后不要再从面板操作 SSL |
 | 配置文件保存 | 面板「配置文件」里保存同样会重写，改配置请直接改文件并 `httpd -t` |
 | 防火墙 | 只放行 80/443；8899 绝对不要放行；宝塔「安全」页面里删除 8899 规则 |
 | 计划任务 | 宝塔的「网站监控」可能探测 80 端口判断 Apache 状态，会误报"Apache 未启动"，忽略即可 |
@@ -3764,7 +3764,7 @@ ss -lntp | grep -E ':(80|443)\s'
 | 日志切割 | 宝塔会切割 Apache 日志，WAF 日志用 lumberjack 自己切，互不影响 |
 | 面板备份 | 宝塔「计划任务 → 备份网站」只备份 `wwwroot`，记得单独备份 `/www/server/gowaf/data/waf.db` |
 
-**防止面板覆盖的兜底**：写一个 `deploy/reapply.sh`，在每次从面板操作过网站配置后执行，把 vhost 的 `VirtualHost *:80` 批量改回 `127.0.0.1:8080` 并重启 Apache。把它加到宝塔的计划任务里每天跑一次也无妨（幂等）。
+**防止面板覆盖的兜底**：写一个 `deploy/reapply.sh`，在每次从面板操作过网站配置后执行，把 vhost 的 `VirtualHost *:80` 批量改回 `127.0.0.1:18080` 并重启 Apache。把它加到宝塔的计划任务里每天跑一次也无妨（幂等）。
 
 ### 13.9 灰度节奏
 
@@ -4144,7 +4144,7 @@ curl -X POST -H "Authorization: $TOKEN" http://127.0.0.1:8899/api/settings/reloa
 kill -HUP $(pidof gowaf)
 
 # 查看监听
-ss -lntp | grep -E ':(80|443|8080|8899)\s'
+ss -lntp | grep -E ':(80|443|18080|8899)\s'
 
 # 查看实时日志
 tail -f /www/server/gowaf/logs/waf.log | jq .

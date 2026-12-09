@@ -6,14 +6,14 @@
 
 GoWAF is not a module of Apache, Nginx or IIS — it is a reverse proxy placed **in front** of
 them. The installer probes your panel and engine, hands port 80/443 to GoWAF and moves the
-backend to `127.0.0.1:8080`. Every public request is inspected first; clean traffic is proxied
+backend to `127.0.0.1:18080`. Every public request is inspected first; clean traffic is proxied
 untouched, malicious traffic is blocked before it reaches application code.
 
 ```mermaid
 flowchart LR
     V[Visitors / Attackers] -->|80/443| W[GoWAF<br/>reverse proxy + detection]
     W -->|403 / 429 / challenge| V
-    W -->|clean traffic| E[Backend engine<br/>127.0.0.1:8080]
+    W -->|clean traffic| E[Backend engine<br/>127.0.0.1:18080]
     E --> A1[Site 1<br/>PHP / static]
     E --> A2[Site 2<br/>Node / Java]
     W --- C[Console :8899<br/>loopback only]
@@ -205,7 +205,7 @@ only when both engines run on the same host, `--http-only` to leave 443 untouche
 What `install` does — any failure rolls the engine config back automatically:
 
 1. Backs up the engine config and every vhost to `<data-dir>/backup/<timestamp>/` (last 10 kept)
-2. Moves the backend off 80/443 to `127.0.0.1:8080` (vhost rewrite, `listen` rewrite, or
+2. Moves the backend off 80/443 to `127.0.0.1:18080` (vhost rewrite, `listen` rewrite, or
    compose port remap for 1Panel bridge networking)
 3. Injects real-IP passthrough (`mod_remoteip` / `realip`) and fixes forced-HTTPS 301 loops
 4. Generates the config: site list from vhosts, plus the certificate covering the most domains

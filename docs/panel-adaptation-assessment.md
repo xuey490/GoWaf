@@ -11,7 +11,7 @@
 
 1. **Go 二进制（数据面/控制台）已经是引擎无关的**——反向代理按 Host 分流、透传 X-Forwarded-*、TLS 终止、限流封禁，对后端是 Apache 还是 Nginx 完全无感。**所有耦合点都在 deploy/install.sh 一个文件里**（约 1900 行），这是唯一的改造主战场。
 2. 真正的工作不是"重写"，而是**把 install.sh 重构为「面板探测 × 引擎适配器」两层结构**：Apache 适配器 = 现有逻辑原样搬入；新增 Nginx 适配器（原生 / 宝塔 / 1Panel 三种布局）。预计总量 5~8 人天，可分三期交付。
-3. **1Panel 的 OpenResty 跑在 Docker 容器里**，适配策略与改配置文件不同——优先走「容器端口重映射」路线（宿主 80→WAF，容器 80 重映射到宿主 8080），比改容器内 nginx 配置更稳。这是四个环境里唯一需要新拓扑思路的。
+3. **1Panel 的 OpenResty 跑在 Docker 容器里**，适配策略与改配置文件不同——优先走「容器端口重映射」路线（宿主 80→WAF，容器 80 重映射到宿主 18080），比改容器内 nginx 配置更稳。这是四个环境里唯一需要新拓扑思路的。
 4. **Windows（小皮 Windows 版 + IIS）也在范围内**：配置文件语法可复用现有适配器（小皮 Windows 就是标准 Apache/Nginx conf 布局），真正的增量是三块——① gowaf 需要 Windows 服务模式（唯一一处动 Go 代码的需求）；② IIS 用 appcmd 改 applicationHost.config 而非改配置文件，且**没有 mod_remoteip 等价物**（后端真实 IP 依赖 ARR，需如实降级）；③ 打包/防火墙/服务管理全套 Windows 化。增量约 2.5~3.5 人天。
 
 ---
@@ -34,7 +34,7 @@
 |---|---|---|
 | 硬编码宝塔路径 `/www/server/{panel,apache}` | L47-50 | 中 |
 | `detect_env` 只认宝塔 Apache / 系统 Apache，遇 Nginx 直接 die（"Nginx 请勿直接运行"） | L217-260 | **高（主入口）** |
-| `retarget_vhosts`：`<VirtualHost *:80>` → `127.0.0.1:8080`（Apache 语法专属） | L549 | 高 |
+| `retarget_vhosts`：`<VirtualHost *:80>` → `127.0.0.1:18080`（Apache 语法专属） | L549 | 高 |
 | `inject_remoteip`：mod_remoteip 加载 + `RemoteIPInternalProxy 127.0.0.1` + `SetEnvIf X-Forwarded-Proto HTTPS=on` | L490-520 | 高 |
 | 宝塔强制 HTTPS 段修复（`RewriteCond %{SERVER_PORT} !^443$` 死循环，刚在 156 服务器实战过） | retarget_vhosts 内 | 中 |
 | 证书发现：宝塔目录布局（`vhost/cert/<站点>/fullchain.pem`），按 SAN 匹配域名 | L131-210 | 中 |
@@ -78,8 +78,8 @@ install.sh（编排层，保持现有 install/rollback/uninstall/resync/doctor �
 | 事项 | 方案 |
 |---|---|
 | 站点发现 | `nginx -T` dump 解析 server 块（比猜 include 目录可靠），提取 `server_name` + `listen` |
-| 监听改写 | `listen 80;` → `listen 127.0.0.1:8080;`；`listen [::]:80` 同理改环回或注释掉（WAF 暂不接管 IPv6 时必须处理，否则 nginx 起不来或双栈行为不一致） |
-| **default_server 冲突** | **最大坑**：多个 server 块都有 `default_server` 标记，全部改到 8080 后 nginx 直接拒绝启动。改写时保留第一个、其余摘除标记 |
+| 监听改写 | `listen 80;` → `listen 127.0.0.1:18080;`；`listen [::]:80` 同理改环回或注释掉（WAF 暂不接管 IPv6 时必须处理，否则 nginx 起不来或双栈行为不一致） |
+| **default_server 冲突** | **最大坑**：多个 server 块都有 `default_server` 标记，全部改到 18080 后 nginx 直接拒绝启动。改写时保留第一个、其余摘除标记 |
 | 真实 IP | `set_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;`（realip 模块发行版一般内置，需检测 `nginx -V` 的 `--with-http_realip_module`） |
 | 强制 HTTPS 死循环 | Nginx 版等价物：站点常见 `if ($server_port !~ ^443)` 或 `$scheme = http` 跳转——与 Apache 301 事故同源，补 `map $http_x_forwarded_proto` 或改条件。**这是实战验证过的坑，nginx 站点大概率也有** |
 | HTTP/2 | `listen 443 ssl http2` 改写后 http2 标记失去意义，WAF 到后端是 HTTP/1.1，需摘除（否则有的版本告警） |
@@ -98,7 +98,7 @@ install.sh（编排层，保持现有 install/rollback/uninstall/resync/doctor �
 
 | 路线 | 做法 | 评价 |
 |---|---|---|
-| **A. 端口重映射（推荐）** | WAF 占宿主 80/443；把 OpenResty 的发布端口从 `80:80` 改为 `8080:80`（1Panel 应用商店支持改映射，或改 compose）。**容器内配置一字不改**，WAF 上游填 `127.0.0.1:8080` | 改动最小、升级 OpenResty 不回退；宿主上 docker-proxy 监听 8080，WAF 直达 |
+| **A. 端口重映射（推荐）** | WAF 占宿主 80/443；把 OpenResty 的发布端口从 `80:80` 改为 `18080:80`（1Panel 应用商店支持改映射，或改 compose）。**容器内配置一字不改**，WAF 上游填 `127.0.0.1:18080` | 改动最小、升级 OpenResty 不回退；宿主上 docker-proxy 监听 18080，WAF 直达 |
 | B. 改 conf.d 的 listen | 与原生 Nginx 同款改写 | 也可行（配置挂载自宿主），但容器端口仍发布在 80 会冲突，还是要动映射——等于 A+额外步骤，无收益 |
 
 **路线 A 的两个配套点**：
@@ -112,7 +112,7 @@ install.sh（编排层，保持现有 install/rollback/uninstall/resync/doctor �
 - 面板机器上残留的 apt `/etc/nginx`、`/etc/apache2` **不算**引擎，避免误报双引擎。
 
 ### 4.6 双引擎并存（加分项，数据面已支持）
-WAF 路由表本来就是 per-site upstream。机器上同时有 Apache(8080) 和 Nginx(8081) 退守时，控制台把各站点上游指到对应端口即可——**这是比 cPanel 级方案更灵活的形态，且数据面零开发**。
+WAF 路由表本来就是 per-site upstream。机器上同时有 Apache(18080) 和 Nginx(18081) 退守时，控制台把各站点上游指到对应端口即可——**这是比 cPanel 级方案更灵活的形态，且数据面零开发**。
 
 ### 4.7 Windows：小皮 Windows 版 + IIS
 
@@ -142,7 +142,7 @@ Windows 不是"又一个面板"，而是**一套平行的宿主环境**（服务
 | 事项 | 方案 | 难点 |
 |---|---|---|
 | 站点发现 | `appcmd list sites` + `appcmd list vdirs`，读 `%windir%\System32\inetsrv\config\applicationHost.config` 的 `<site><bindings>` | 低 |
-| 监听改写 | appcmd 把 `*:80`/`*:443` 绑定改为 `127.0.0.1:8080`（保留 host header）；**https 绑定转 http**（WAF 终止 TLS，IIS 收明文即可，省掉 8080 上的证书搬运） | 中（绑定语法细节多，需逐站点处理 SNI） |
+| 监听改写 | appcmd 把 `*:80`/`*:443` 绑定改为 `127.0.0.1:18080`（保留 host header）；**https 绑定转 http**（WAF 终止 TLS，IIS 收明文即可，省掉 18080 上的证书搬运） | 中（绑定语法细节多，需逐站点处理 SNI） |
 | http.sys | 改完绑定 http.sys 即释放 80/443，WAF 可绑定；IIS 检测配置变更自动生效，通常无需重启 | 低 |
 | 重载/校验 | `appcmd` 改绑定即时生效；整站回滚 = 还原 applicationHost.config 备份 | 低 |
 | **真实 IP** | **IIS 无 mod_remoteip 等价物**。后端日志/PHP 应用看到的是 127.0.0.1。可选：ARR（Application Request Routing）+ URL Rewrite 把 XFF 写回 REMOTE_ADDR——但 ARR 是重量级模块且与"改绑定"路线有耦合。**首版决策：不装 ARR**，WAF 侧不受影响（WAF 本来就是边缘，直接看到真实 IP），doctor 明示"后端应用将看到 127.0.0.1"的降级说明 | **最大短板，如实降级** |

@@ -8,7 +8,7 @@
 **全平台、全环境兼容的单二进制反向代理 WAF。**
 
 GoWAF 不是 Web 服务器的模块，而是站在它们**前面**的一层反向代理：
-安装脚本自动探测面板与引擎，把 80/443 交给 GoWAF，后端退到 `127.0.0.1:8080`。
+安装脚本自动探测面板与引擎，把 80/443 交给 GoWAF，后端退到 `127.0.0.1:18080`。
 所有公网流量先过检测，干净请求原样转发给上游，恶意请求在到达业务代码之前就被拦截。
 
 **Windows 不只是 IIS。** 小皮 Windows、宝塔 Windows、原生 Apache / Nginx 与 IIS 走同一套 `install.ps1`。
@@ -69,7 +69,7 @@ GoWAF 不是 Web 服务器的模块，而是站在它们**前面**的一层反�
 flowchart LR
     V[访客 / 攻击者] -->|80/443| W[GoWAF<br/>反向代理 + 检测引擎]
     W -->|拦截 403 / 429 / 挑战| V
-    W -->|干净流量| E[后端引擎<br/>127.0.0.1:8080]
+    W -->|干净流量| E[后端引擎<br/>127.0.0.1:18080]
     E --> APP1[站点 1<br/>PHP/静态]
     E --> APP2[站点 2<br/>Node/Java]
     E --> APP3[站点 N<br/>内部反代]
@@ -88,7 +88,7 @@ flowchart LR
     end
     subgraph 部署后
     V2[访客] -->|80/443| W2[GoWAF]
-    W2 -->|干净流量| E2[引擎 127.0.0.1:8080]
+    W2 -->|干净流量| E2[引擎 127.0.0.1:18080]
     end
 ```
 
@@ -104,7 +104,7 @@ flowchart LR
 |---|---|---|
 | **宝塔 + Apache** | vhost 端口改写 + `mod_remoteip` | 原 Apache 链路；面板「保存站点」会把端口写回 80，`resync` 定时器每 60 秒纠正 |
 | **宝塔 + Nginx** | `listen` 改写 + `realip` | 自动处理 `default_server` 冲突、强制 HTTPS 301 死循环 |
-| **1Panel + OpenResty** | 按容器网络模式分流 | **bridge**：compose 端口重映射 `80:80 → 8080:80`，容器内配置零侵入；**host**：改写宿主挂载的 listen（含默认站点） |
+| **1Panel + OpenResty** | 按容器网络模式分流 | **bridge**：compose 端口重映射 `80:80 → 18080:80`（旧 `8080:80` 自动升级），容器内配置零侵入；**host**：改写宿主挂载的 listen（含默认站点） |
 | **小皮 Linux + Apache / Nginx** | 官方路径 + 宝塔同构兜底 | 官方 xp.cn：`/usr/local/phpstudy/soft/{nginx,apache}/<ver>` 与 `vhost/`；魔改版仍走 `/www/server/panel/vhost/{apache,nginx}`。残留 apt nginx/apache2 不算引擎 |
 | **原生 systemd Apache / Nginx** | 常规接管 | Debian `sites-enabled`（含无后缀 `default` 与符号链接）/ `ports.conf` / `conf.d`；证书目录 `/etc/gowaf/certs` |
 
@@ -412,7 +412,7 @@ ssh -L 8899:127.0.0.1:8899 root@<服务器IP>   # 隧道访问控制台
 **安装过程做了什么（任一步失败都会自动回滚引擎配置，站点不会长时间中断）：**
 
 1. 备份引擎主配置与全部站点文件到 `/www/server/gowaf/backup/<时间戳>/`（保留最近 10 份；1Panel 还会备份 `docker-compose.yml`）
-2. 让后端退出 80/443，改为监听 `127.0.0.1:8080`（Apache 改 VirtualHost；Nginx 改 listen；1Panel bridge 改 compose 端口映射）
+2. 让后端退出 80/443，改为监听 `127.0.0.1:18080`（Apache 改 VirtualHost；Nginx 改 listen；1Panel bridge 改 compose 端口映射）
 3. 注入真实 IP 透传（Apache `mod_remoteip` / Nginx `realip`），并修复强制 HTTPS 301 死循环
 4. 生成配置（从 vhost 提取站点清单 + 自动挑选覆盖域名最多的 TLS 默认证书）
 5. 安装 `gowaf.service`（`ExecStartPre` 先校验配置）+ 端口漂移自愈定时器 + logrotate
@@ -495,7 +495,7 @@ sha256sum -c ../gowaf-deploy-*.tar.gz.sha256   # 可选：校验完整性（按�
 ./install.sh install
 ```
 
-- 脚本自动扫描站点配置生成清单，上游统一 `http://127.0.0.1:8080`
+- 脚本自动扫描站点配置生成清单，上游统一 `http://127.0.0.1:18080`
 - 证书目录为空 → 只接管 80，443 原样留给后端引擎（HTTPS 流量不经过 WAF）
 - 证书目录有证书（面板 SSL / 手工放置）→ 自动接管 80 + 443，TLS 由 WAF 终止
 - 想强制最保守上线（即使有证书也不碰 443）：
@@ -504,7 +504,7 @@ sha256sum -c ../gowaf-deploy-*.tar.gz.sha256   # 可选：校验完整性（按�
 ./install.sh install --http-only
 ```
 
-> WAF 页面里的「上游地址」统一填 `http://127.0.0.1:8080` 即可——这是安装时
+> WAF 页面里的「上游地址」统一填 `http://127.0.0.1:18080` 即可——这是安装时
 > 引擎让出 80 后退守的内部端口。站点内部如果还有多条 `ProxyPass` / `proxy_pass`
 > （前后端分离、多个后端端口），**不需要**在 WAF 里逐条配置：WAF 只管把域名流量
 > 整包转给引擎，引擎内部的分发逻辑原样保留。
@@ -558,7 +558,7 @@ CF 节点 IP 计算——**一封一大片**。
 
 输出：当前面板与引擎、部署形态（是否已接管 443）、每张证书的 SAN 与覆盖的域名、
 全部站点的 ServerName / server_name / IIS 绑定、站点 → 证书对照表、
-80/443/8080/8899 端口占用者、引擎配置语法与连通性自检。
+80/443/18080/8899 端口占用者、引擎配置语法与连通性自检。
 
 ### 场景 D：各平台注意点
 
@@ -587,8 +587,8 @@ CF 节点 IP 计算——**一封一大片**。
 
 - 命令与面板环境相同，证书放 `/etc/gowaf/certs/<域名>/`；GoWAF 主目录仍是 `/www/server/gowaf`
 - Nginx：Debian `sites-enabled`（含无后缀 `default`）或 `conf.d`；改写穿过符号链接写回 `sites-available`
-- `listen 80` → `listen 127.0.0.1:8080`，IPv6 listen 注释掉
-- 多个 `default_server` 改到 8080 后会冲突，脚本改写时去掉该标记（未知 Host 由 WAF 兜底站点接管）
+- `listen 80` → `listen 127.0.0.1:18080`，IPv6 listen 注释掉
+- 多个 `default_server` 改到 18080 后会冲突，脚本改写时去掉该标记（未知 Host 由 WAF 兜底站点接管）
 - Apache：系统 `apache2` / `httpd`；Debian 全局 `Listen 80/443` 在 `ports.conf`（不只 `apache2.conf`），脚本会一并注释并纳入 backup / rollback
 
 **小皮 / 宝塔 / 原生 Windows / IIS**
@@ -600,7 +600,7 @@ CF 节点 IP 计算——**一封一大片**。
 - 小皮：`phpstudy_pro\Extensions\{Apache,Nginx}*\conf\vhosts`
 - 宝塔 Windows：`C:\BtSoft\{nginx,apache}\conf\vhost`，证书优先 `C:\BtSoft\panel\vhost\ssl`
 - 原生 Apache：`Listen 80/443` 写在 `httpd.conf`，站点多在 `conf\extra\httpd-vhosts.conf`，脚本两处都改
-- 原生 Nginx：主配置 + `conf.d`；`default_server` 改到 8080 后会摘掉以免冲突
+- 原生 Nginx：主配置 + `conf.d`；`default_server` 改到 18080 后会摘掉以免冲突
 - IIS：改绑定前备份 `applicationHost.config`；https 绑定转 http（TLS 已在 WAF 终止）
 - 小皮/原生证书无统一目录时，可把证书放到 `C:\ProgramData\gowaf\data\certs` 或在控制台上传
 
@@ -613,7 +613,7 @@ CF 节点 IP 计算——**一封一大片**。
 **可以，install 是幂等的，专门为重装/升级设计：**
 
 - 检测到已安装 → 提示「重新生成配置并重启服务」，确认后继续（`--force` / `-Force` 跳过确认）
-- 引擎已退守 8080 是「重装正常态」，不会被误判为端口冲突
+- 引擎已退守 18080 是「重装正常态」，不会被误判为端口冲突
 - 配置文件一个字节没变时**跳过引擎重启，站点零中断**；只有真改了配置才走「停 → 等 80 真空 → 起」
 - 二进制替换用「旧文件改名 + 新文件落位 + 最后一次性 restart」：老进程继续用旧 inode 服务 80，中断压缩到一次重启（1~3 秒）
 - 重装**保留**：已有规则文件、已切过的 protect 模式、Cloudflare 标记（`.cloudflare` 标记文件）
@@ -936,7 +936,7 @@ gowaf/
 - **TLS 与 301 死循环**：TLS 在 WAF 终止后，Apache 注入 `SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on`，
   Nginx 把 `$server_port !~ ^443` / `$scheme = http` 改成看 `X-Forwarded-Proto`，
   否则站点里的强制跳转规则会对 HTTPS 访客无限 301。
-- **Nginx default_server**：多个 server 块都带 `default_server` 时全部改到 8080 会直接拒启。
+- **Nginx default_server**：多个 server 块都带 `default_server` 时全部改到 18080 会直接拒启。
   改写时去掉该标记，未知 Host 由 WAF 兜底站点接管。
 - **1Panel 双拓扑**：bridge 走 compose 端口重映射（容器内零侵入）；host 网络无映射可改，
   改为改写宿主挂载的 listen，升级 OpenResty 不回退。
@@ -947,7 +947,10 @@ gowaf/
   并给出「无证书覆盖域名」清单（CF 回源会 526 的隐患）。
 - **Windows**：`gowaf svc` 走真 SCM；自动探测小皮 / 宝塔 `C:\BtSoft` / 原生 Apache24·nginx / IIS。IIS 用 appcmd 改绑定（https→http），后端真实 IP 降级为 127.0.0.1。
 - **部署安全网**：`ExecStartPre` 配置校验失败宁可不启动；指纹比对决定是否真的重启
-  引擎；`set -Eeuo pipefail` + 禁止空变量 cp + 精确端口匹配（`:80` 不误伤 `:8080`）。
+  引擎；`set -Eeuo pipefail` + 禁止空变量 cp + 精确端口匹配（`:80` 不误伤 `:18080`）。
+- **回退端口默认 18080**：8080 是各类开发服务器/面板的高频占用端口，从 v1.x 起默认回退端口改为
+  18080；旧部署残留的 8080 监听（Apache `<VirtualHost 127.0.0.1:8080>`、Nginx
+  `listen 127.0.0.1:8080;`、1Panel compose `8080:80`）在重装/升级时自动改写到当前回退端口。
 
 ---
 
