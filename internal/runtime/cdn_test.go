@@ -41,11 +41,11 @@ func cfTrustedAll() []string {
 func TestCDNWarnings(t *testing.T) {
 	orangeSite := model.Site{
 		ID: 1, Name: "橙云站", Hosts: `["a.example.com"]`,
-		Upstream: "http://127.0.0.1:8080", Enabled: 1, BehindCDN: "cloudflare",
+		Upstream: "http://127.0.0.1:18080", Enabled: 1, BehindCDN: "cloudflare",
 	}
 	graySite := model.Site{
 		ID: 2, Name: "灰云站", Hosts: `["b.example.com"]`,
-		Upstream: "http://127.0.0.1:8080", Enabled: 1,
+		Upstream: "http://127.0.0.1:18080", Enabled: 1,
 	}
 
 	t.Run("橙云站点未信任CF网段必须告警", func(t *testing.T) {

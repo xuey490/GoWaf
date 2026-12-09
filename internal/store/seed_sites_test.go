@@ -45,7 +45,7 @@ func hostsOfForTest(t *testing.T, raw string) []string {
 func TestSeedSitesSameNameIdempotent(t *testing.T) {
 	st := newSeedStoreForTest(t)
 	seeds := []config.SiteSeed{
-		{Name: "fast.example.com", Hosts: []string{"fast.example.com"}, Upstream: "http://127.0.0.1:8080"},
+		{Name: "fast.example.com", Hosts: []string{"fast.example.com"}, Upstream: "http://127.0.0.1:18080"},
 	}
 	for i := 0; i < 3; i++ {
 		if err := st.SeedSites(seeds); err != nil {
@@ -66,7 +66,7 @@ func TestSeedSitesMergesWhenPrimaryNameChanges(t *testing.T) {
 
 	// 第一次部署：vhost ServerName 是裸域名
 	first := []config.SiteSeed{
-		{Name: "fast.phpframe.org", Hosts: []string{"fast.phpframe.org"}, Upstream: "http://127.0.0.1:8080"},
+		{Name: "fast.phpframe.org", Hosts: []string{"fast.phpframe.org"}, Upstream: "http://127.0.0.1:18080"},
 	}
 	if err := st.SeedSites(first); err != nil {
 		t.Fatalf("首次 SeedSites 失败: %v", err)
@@ -76,7 +76,7 @@ func TestSeedSitesMergesWhenPrimaryNameChanges(t *testing.T) {
 	second := []config.SiteSeed{
 		{Name: "1ddf79d3.fast.phpframe.org",
 			Hosts:    []string{"1ddf79d3.fast.phpframe.org", "fast.phpframe.org"},
-			Upstream: "http://127.0.0.1:8080"},
+			Upstream: "http://127.0.0.1:18080"},
 	}
 	if err := st.SeedSites(second); err != nil {
 		t.Fatalf("二次 SeedSites 失败: %v", err)
@@ -108,8 +108,8 @@ func TestSeedSitesMergesWhenPrimaryNameChanges(t *testing.T) {
 func TestSeedSitesWildcardStaysSeparate(t *testing.T) {
 	st := newSeedStoreForTest(t)
 	seeds := []config.SiteSeed{
-		{Name: "a.example.com", Hosts: []string{"a.example.com"}, Upstream: "http://127.0.0.1:8080"},
-		{Name: "兜底站点", Hosts: []string{"*"}, Upstream: "http://127.0.0.1:8080"},
+		{Name: "a.example.com", Hosts: []string{"a.example.com"}, Upstream: "http://127.0.0.1:18080"},
+		{Name: "兜底站点", Hosts: []string{"*"}, Upstream: "http://127.0.0.1:18080"},
 	}
 	if err := st.SeedSites(seeds); err != nil {
 		t.Fatalf("SeedSites 失败: %v", err)

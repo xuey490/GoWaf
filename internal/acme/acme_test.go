@@ -16,7 +16,7 @@ func TestValidateDomain(t *testing.T) {
 		{"*.example.com", true},
 		{"a.b.example.com.", true}, // 尾点会被剥掉
 		{"example.com/path", false},
-		{"example.com:8080", false},
+		{"example.com:18080", false},
 		{"localhost", false},
 		{"", false},
 	}

@@ -676,7 +676,7 @@ func TestCallRuleTest(t *testing.T) {
 func TestCallSitesAndSettings(t *testing.T) {
 	fc, mux := newFakeConsole(t)
 	mux.HandleFunc("/api/sites", func(w http.ResponseWriter, _ *http.Request) {
-		okJSON(w, `{"records":[{"name":"shop","upstream":"http://127.0.0.1:8080"}],"total":1}`)
+		okJSON(w, `{"records":[{"name":"shop","upstream":"http://127.0.0.1:18080"}],"total":1}`)
 	})
 	mux.HandleFunc("/api/settings", func(w http.ResponseWriter, _ *http.Request) {
 		okJSON(w, `{"settings":{"mode":"block"},"engine":{"rules":42},"demo":false}`)
