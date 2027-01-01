@@ -41,6 +41,8 @@ import (
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
 	"gowaf/internal/tasks"
+
+	"github.com/quic-go/quic-go/http3"
 )
 
 // App 是完整应用实例：持有全部核心组件与三个 HTTP 服务，统一负责启动与优雅关闭。
@@ -62,6 +64,8 @@ type App struct {
 	adminSrv   *http.Server // 控制面（管理后台）服务
 	httpV6Srv  *http.Server // 数据面 IPv6 HTTP 额外监听：未配置时为 nil
 	httpsV6Srv *http.Server // 数据面 IPv6 HTTPS 额外监听：未配置时为 nil
+	h3Srv      *http3.Server // 数据面 HTTP/3 (QUIC) 监听：未配置时为 nil
+	h3Conn     net.PacketConn // HTTP/3 的 UDP 监听句柄
 	detectSrv  *http.Server // 独立检测引擎服务（server.detect_listen 配置时启用）
 
 	mu       sync.Mutex    // 保护 closed 标志的互斥锁
@@ -205,6 +209,17 @@ func New(cfg *config.Config, version string) (*App, error) {
 	if cfg.Server.MaxInflight > 0 {
 		dataPlaneHandler = maxInflightMiddleware(int64(cfg.Server.MaxInflight), edgeHandler)
 	}
+	// HTTP/3 可选：启用后 HTTPS 响应带 Alt-Svc 通告，客户端自动升级到 QUIC。
+	if cfg.Server.ListenH3 != "" && cfg.TLS.Enabled {
+		alt := h3AltSvc(cfg.Server.ListenH3)
+		base := dataPlaneHandler
+		dataPlaneHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.TLS != nil {
+				w.Header().Set("Alt-Svc", alt)
+			}
+			base.ServeHTTP(w, r)
+		})
+	}
 	a.httpSrv = &http.Server{
 		Addr:              cfg.Server.Listen,
 		Handler:           dataPlaneHandler,
@@ -214,6 +229,10 @@ func New(cfg *config.Config, version string) (*App, error) {
 		IdleTimeout:       cfg.Server.IdleTimeout.Duration(),
 		MaxHeaderBytes:    cfg.Server.MaxHeaderBytes,
 	}
+	if cfg.Server.ListenH3 != "" && cfg.TLS.Enabled && certs != nil {
+		a.h3Srv = newHTTP3Server(cfg.Server.ListenH3, certs.HTTP3TLSConfig(), dataPlaneHandler)
+	}
+
 	newDataServer := func(addr string, tlsCfg *tls.Config) *http.Server {
 		return &http.Server{
 			Addr:              addr,
@@ -361,6 +380,24 @@ func (a *App) Start() error {
 		}
 	}
 
+	var h3Err error
+	if a.h3Srv != nil {
+		a.h3Conn, h3Err = net.ListenPacket("udp", a.cfg.Server.ListenH3)
+		if h3Err != nil {
+			closeAll()
+			if httpsLn != nil {
+				_ = httpsLn.Close()
+			}
+			if httpV6Ln != nil {
+				_ = httpV6Ln.Close()
+			}
+			if httpsV6Ln != nil {
+				_ = httpsV6Ln.Close()
+			}
+			return fmt.Errorf("数据面 HTTP/3: %w", h3Err)
+		}
+	}
+
 	adminLn, err := net.Listen("tcp", a.cfg.Server.AdminListen)
 	if err != nil {
 		closeAll()
@@ -434,6 +471,15 @@ func (a *App) Start() error {
 			a.httpsV6Srv.TLSConfig = a.certs.TLSConfig()
 			if err := a.httpsV6Srv.ServeTLS(ja4.Wrap(httpsV6Ln), "", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				errCh <- fmt.Errorf("数据面 IPv6 HTTPS: %w", err)
+			}
+		}()
+	}
+
+	if a.h3Srv != nil && a.h3Conn != nil {
+		go func() {
+			log.Printf("[app] 数据面 HTTP/3 监听 %s (UDP)", a.h3Conn.LocalAddr())
+			if err := a.h3Srv.Serve(a.h3Conn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("数据面 HTTP/3: %w", err)
 			}
 		}()
 	}
@@ -723,6 +769,9 @@ func (a *App) Shutdown(ctx context.Context) error {
 		if err := a.detectSrv.Shutdown(ctx); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if a.h3Srv != nil {
+		_ = a.h3Srv.Close()
 	}
 	// 先把 channel 里剩余事件写完，再关库
 	if a.events != nil {

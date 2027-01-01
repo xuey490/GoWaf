@@ -11,6 +11,7 @@
 #   .\install.ps1 rollback               # 从备份还原引擎配置，流量回到引擎直连
 #   .\install.ps1 uninstall              # rollback + 删服务 + 删数据目录
 #   .\install.ps1 status                 # 服务与端口状态
+#   .\install.ps1 ipv6 -Ipv6Action on    # 一键开启/关闭 IPv6 监听（on|off|status）
 #
 # 拓扑：gowaf 占宿主 80/443（TLS 终止）→ 引擎退守 127.0.0.1:8080（明文）
 # 降级说明：IIS 没有 realip 模块，后端应用看到的客户端 IP 是 127.0.0.1；
@@ -21,8 +22,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('install', 'rollback', 'uninstall', 'doctor', 'status', 'start', 'stop')]
+    [ValidateSet('install', 'rollback', 'uninstall', 'doctor', 'status', 'start', 'stop', 'ipv6')]
     [string]$Command = 'install',
+
+    [ValidateSet('status', 'on', 'off')]
+    [string]$Ipv6Action = 'status',
 
     [ValidateSet('', 'iis', 'apache', 'nginx')]
     [string]$Engine = '',
@@ -1181,6 +1185,46 @@ function Cmd-Uninstall {
     Write-Ok "已彻底卸载"
 }
 
+function Cmd-Ipv6 {
+    Assert-Admin
+    if (-not (Test-Path $GwConf)) { Die "还没安装：$GwConf 不存在" }
+    $lines = @(Get-Content $GwConf)
+    if ($Ipv6Action -eq 'status') {
+        $has = @($lines | Where-Object { $_ -match '^\s*(listen_v6|tls_listen_v6):' })
+        if ($has.Count -gt 0) { $has | ForEach-Object { Write-Host "  $_" } } else { Write-Warn2 '未启用 IPv6 监听（可执行：.\install.ps1 ipv6 -Ipv6Action on）' }
+        return
+    }
+    $bak = "$GwConf.ipv6.bak"
+    Copy-Item $GwConf $bak -Force
+    if ($Ipv6Action -eq 'on') {
+        $hasV6 = @($lines | Where-Object { $_ -match '^\s*listen_v6:' }).Count -gt 0
+        $hasTlsV6 = @($lines | Where-Object { $_ -match '^\s*tls_listen_v6:' }).Count -gt 0
+        $out = New-Object System.Collections.Generic.List[string]
+        foreach ($l in $lines) {
+            $out.Add($l)
+            if ($l -match '^\s*listen:' -and -not $hasV6) { $out.Add('  listen_v6: "[::]:80"') }
+            if ($l -match '^\s*tls_listen:' -and $l -notmatch '""' -and -not $hasTlsV6) { $out.Add('  tls_listen_v6: "[::]:443"') }
+        }
+        [System.IO.File]::WriteAllLines($GwConf, $out, (New-Object System.Text.UTF8Encoding($false)))
+        & $GwBin -t -c $GwConf | Out-Null
+        if ($LASTEXITCODE -ne 0) { Copy-Item $bak $GwConf -Force; Die 'IPv6 配置校验失败，已回滚' }
+        Restart-Service gowaf -Force -ErrorAction SilentlyContinue
+        foreach ($p in @(80, 443)) {
+            if (-not (Get-NetFirewallRule -DisplayName "GoWAF-IPv6-TCP-$p" -ErrorAction SilentlyContinue)) {
+                New-NetFirewallRule -DisplayName "GoWAF-IPv6-TCP-$p" -Direction Inbound -Protocol TCP -LocalPort $p -Action Allow -ErrorAction SilentlyContinue | Out-Null
+            }
+        }
+        Write-Ok 'IPv6 监听已开启（[::]:80 / 443）并放行防火墙'
+    } else {
+        $out = @($lines | Where-Object { $_ -notmatch '^\s*(listen_v6|tls_listen_v6):' })
+        [System.IO.File]::WriteAllLines($GwConf, $out, (New-Object System.Text.UTF8Encoding($false)))
+        & $GwBin -t -c $GwConf | Out-Null
+        if ($LASTEXITCODE -ne 0) { Copy-Item $bak $GwConf -Force; Die '配置校验失败，已回滚' }
+        Restart-Service gowaf -Force -ErrorAction SilentlyContinue
+        Write-Ok 'IPv6 监听已关闭'
+    }
+}
+
 function Cmd-Status {
     $svc = Get-Service gowaf -ErrorAction SilentlyContinue
     if ($svc) { Write-Host "gowaf 服务：$($svc.Status)" } else { Write-Host "gowaf 服务：未安装" }
@@ -1202,4 +1246,5 @@ switch ($Command) {
     'status'    { Cmd-Status }
     'start'     { Assert-Admin; Start-Service gowaf; Write-Ok 'gowaf 已启动' }
     'stop'      { Assert-Admin; Stop-Service gowaf -Force; Write-Warn2 'gowaf 已停止——80/443 无人监听，站点不可访问。恢复请 rollback 或 start' }
+    'ipv6'      { Cmd-Ipv6 }
 }
