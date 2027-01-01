@@ -250,15 +250,19 @@ func New(cfg *config.Config, version string) (*App, error) {
 	return a, nil
 }
 
-// seed 首次启动时初始化数据库种子数据：默认设置、内置规则、管理员账号与站点列表。
+// seed 首次启动时初始化数据库种子数据：默认设置、内置规则、内置菜单、管理员账号与站点列表。
 // 参数 cfg：当前配置；st：已打开的存储实例。
-// 返回 error：种子写入失败返回错误；内置规则导入失败仅记录日志，不视为致命错误。
+// 返回 error：种子写入失败返回错误；内置规则/菜单导入失败仅记录日志，不视为致命错误。
 func seed(cfg *config.Config, st *store.Store) error {
 	if err := st.SeedSettings(runtime.DefaultSettings(cfg)); err != nil {
 		return err
 	}
 	if err := st.ImportBuiltinRules(cfg.Engine.RulesFile); err != nil {
 		log.Printf("[app] 导入内置规则失败（可忽略）: %v", err)
+	}
+	// 内置菜单/按钮幂等导入：失败不阻断启动（控制台菜单可由迁移+种子下次补齐）
+	if err := st.SeedBuiltinMenus(); err != nil {
+		log.Printf("[app] 导入内置菜单失败（可忽略）: %v", err)
 	}
 
 	if cfg.Demo.Enabled {
