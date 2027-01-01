@@ -16,10 +16,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"gowaf/internal/acme"
 	"gowaf/internal/admin"
 	"gowaf/internal/admin/auth"
 	"gowaf/internal/admin/handler"
@@ -29,6 +31,7 @@ import (
 	"gowaf/internal/edge"
 	"gowaf/internal/ja4"
 	"gowaf/internal/metrics"
+	"gowaf/internal/notify"
 	"gowaf/internal/proxy"
 	"gowaf/internal/runtime"
 	"gowaf/internal/store"
@@ -417,6 +420,16 @@ func (a *App) Start() error {
 	go a.ruleHitsLoop()
 	go a.upstreamHealthLoop()
 	go a.nodeStatusLoop()
+	// ACME 证书续期循环（契约 2.2）：12 小时一轮；stopCh 关闭时经 ctx 退出。
+	renewCtx, renewCancel := context.WithCancel(context.Background())
+	go func() {
+		select {
+		case <-a.stopCh:
+			renewCancel()
+		case <-renewCtx.Done():
+		}
+	}()
+	go acmeRenewLoop(renewCtx, a.rt, a.certs)
 	if a.rt.Notify != nil {
 		a.rt.Notify.Start()
 	}
@@ -699,4 +712,134 @@ func maxInflightMiddleware(max int64, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// acmeRenewLoop 证书续期循环（契约 2.2）：每 12 小时枚举一次证书清单，把
+// 「到期剩余 ≤30 天」的证书交给 ACME 管理器续期；续期报告（续期成功/失败/
+// 到期临近未续）非空时经正式告警通道 rt.Notify 发送一条通知——Notifier.Send
+// 走聚合+后台发送并落 notify_logs，是真实告警路径（SendTest 仅控制台测试
+// 按钮使用）。ACME 未装配（nil，如未启用或测试环境）时安全空转：保留 tick
+// 但不做任何事。
+// 参数 ctx：退出信号（stopCh 关闭时取消）；参数 rt：运行时；
+// 参数 certs：证书管理器（未启用 TLS 时为 nil）。
+// 无返回值。
+func acmeRenewLoop(ctx context.Context, rt *runtime.Runtime, certs *proxy.CertManager) {
+	ticker := time.NewTicker(12 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			acmeRenewOnce(ctx, rt, certs)
+		}
+	}
+}
+
+// acmeRenewOnce 执行一轮续期检查：枚举证书（CertManager 未提供清单访问器，
+// 按既有目录布局扫盘拼装 CertRef），调用 rt.ACME.RenewDue；报告非空时打
+// 日志并经 rt.Notify 发一条告警通知（真实发送路径，落 notify_logs）。
+// 参数 ctx：网络与签发操作共用的上下文；参数 rt：运行时；参数 certs：证书管理器。
+// 无返回值；任何一步失败只记日志，绝不影响数据面。
+func acmeRenewOnce(ctx context.Context, rt *runtime.Runtime, certs *proxy.CertManager) {
+	if rt == nil || rt.ACME == nil {
+		return // ACME 未启用：安全空转
+	}
+	certDir := rt.Cfg.TLS.CertDir
+	if certs == nil && certDir == "" {
+		return // 没有任何证书来源（未启用 TLS）：无事可续
+	}
+	report, err := rt.ACME.RenewDue(ctx, acme.RenewOptions{
+		RenewDays: 30,
+		Certs:     scanCertRefs(rt.Cfg.TLS),
+		CertDir:   certDir,
+	})
+	if err != nil {
+		log.Printf("[app] 证书续期检查失败: %v", err)
+		return
+	}
+	if len(report.Renewed) == 0 && len(report.Failed) == 0 && len(report.ExpiringSoon) == 0 {
+		return // 本轮没有需要关注的变化：不发通知，避免刷屏
+	}
+	summary := buildRenewSummary(report)
+	log.Printf("[app] 证书续期报告: %s", summary)
+	if rt.Notify != nil {
+		rt.Notify.Send(notify.Event{
+			Source: "acme",
+			Reason: "证书续期报告：" + summary,
+			At:     time.Now(),
+		})
+	}
+}
+
+// scanCertRefs 枚举可续期的证书引用。CertManager 只有 Count() 没有清单
+// 访问器，这里按既有目录布局（子目录名=域名，内含 fullchain.pem +
+// privkey.pem）直接扫盘，另加配置文件显式声明的证书对；单张证书解析失败
+// 只跳过并记日志，不中断整轮枚举。
+// 参数 cfg：TLS 配置（证书目录与显式证书对）。
+// 返回 []acme.CertRef：证书引用列表（域名小写、NotAfter 取叶子证书）。
+func scanCertRefs(cfg config.TLS) []acme.CertRef {
+	var out []acme.CertRef
+	add := func(path string, pemBytes []byte) {
+		leaf, err := proxy.ParsePEMCertificate(pemBytes)
+		if err != nil {
+			log.Printf("[app] 跳过无法解析的证书 %s: %v", path, err)
+			return
+		}
+		domains := append([]string{}, leaf.DNSNames...)
+		if cn := leaf.Subject.CommonName; cn != "" {
+			domains = append(domains, cn)
+		}
+		if len(domains) == 0 {
+			return // 无域名证书无从发起 ACME 订单，跳过
+		}
+		for i := range domains {
+			domains[i] = strings.ToLower(domains[i])
+		}
+		out = append(out, acme.CertRef{Domains: domains, Path: path, NotAfter: leaf.NotAfter})
+	}
+	if cfg.CertDir != "" {
+		entries, err := os.ReadDir(cfg.CertDir)
+		if err != nil {
+			log.Printf("[app] 读取证书目录 %s 失败: %v", cfg.CertDir, err)
+		} else {
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue // 只认子目录，与 CertManager 的加载布局一致
+				}
+				full := filepath.Join(cfg.CertDir, e.Name(), "fullchain.pem")
+				if data, err := os.ReadFile(full); err == nil {
+					add(full, data)
+				}
+			}
+		}
+	}
+	for _, pair := range cfg.Certs {
+		if data, err := os.ReadFile(pair.Cert); err == nil {
+			add(pair.Cert, data)
+		}
+	}
+	return out
+}
+
+// buildRenewSummary 把续期报告压成一行人类可读摘要：续期成功 / 续期失败
+// （含原因）/ 到期临近未续三段，空段跳过。
+// 参数 rep：本轮续期报告。
+// 返回 string：摘要文本；三段全空返回空串。
+func buildRenewSummary(rep acme.RenewReport) string {
+	var parts []string
+	if len(rep.Renewed) > 0 {
+		parts = append(parts, "续期成功: "+strings.Join(rep.Renewed, ", "))
+	}
+	if len(rep.Failed) > 0 {
+		fs := make([]string, 0, len(rep.Failed))
+		for _, f := range rep.Failed {
+			fs = append(fs, f.Domain+"("+f.Err+")")
+		}
+		parts = append(parts, "续期失败: "+strings.Join(fs, ", "))
+	}
+	if len(rep.ExpiringSoon) > 0 {
+		parts = append(parts, "到期临近未续: "+strings.Join(rep.ExpiringSoon, ", "))
+	}
+	return strings.Join(parts, "；")
 }

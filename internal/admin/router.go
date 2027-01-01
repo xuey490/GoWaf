@@ -127,7 +127,12 @@ func NewRouter(o Options) *gin.Engine {
 			authed.GET("/sites/:id/upstreams", h.SiteUpstreamList)
 			authed.GET("/settings", h.SettingsGet)
 			authed.GET("/settings/versions", h.SettingsVersions)
-			authed.GET("/audit", h.AuditList)
+			// 审计日志读与导出：audit:read 权限位（viewer/demo 默认无此权限）
+			authed.GET("/audit", middleware.RequirePerm(o.Store, "audit:read"), h.AuditList)
+			authed.GET("/audit/export", middleware.RequirePerm(o.Store, "audit:read"), h.AuditExport)
+			// 数据库备份
+			authed.GET("/backups", h.BackupList)
+			authed.GET("/backups/download", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDownload)
 			authed.GET("/tokens", h.TokenList)
 
 			// 证书管理（本地证书 + ACME 签发订单）
@@ -253,6 +258,10 @@ func NewRouter(o Options) *gin.Engine {
 				authed.GET("/tasks", h.TasksList)
 				w.PUT("/tasks/:name", middleware.RequirePerm(o.Store, "settings:write"), h.TaskUpdate)
 				w.POST("/tasks/:name/run", middleware.RequirePerm(o.Store, "settings:write"), h.TaskRun)
+
+				// 数据库备份（settings:write）
+				w.POST("/backups/run", middleware.RequirePerm(o.Store, "settings:write"), h.BackupRun)
+				w.DELETE("/backups/:name", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDelete)
 			}
 		}
 	}
@@ -279,6 +288,26 @@ func NewRouter(o Options) *gin.Engine {
 		v1.DELETE("/bans/:id", middleware.RequireAPIScope(middleware.ScopeWrite), h.BanDelete)
 		v1.POST("/tokens", middleware.RequireAPIScope(middleware.ScopeWrite), h.TokenCreate)
 		v1.DELETE("/tokens/:id", middleware.RequireAPIScope(middleware.ScopeWrite), h.TokenRevoke)
+
+		// ===== v1.5.0 追加域 =====
+
+		v1.GET("/backups", h.BackupList)
+		v1.POST("/backups/run", middleware.RequireAPIScope(middleware.ScopeWrite), h.BackupRun)
+		v1.GET("/backups/download", h.BackupDownload)
+		v1.DELETE("/backups/:name", middleware.RequireAPIScope(middleware.ScopeWrite), h.BackupDelete)
+
+		v1.GET("/audit", h.AuditList)
+		v1.GET("/audit/export", h.AuditExport)
+
+		v1.GET("/cache/stats", h.CacheStats)
+		v1.POST("/cache/purge", middleware.RequireAPIScope(middleware.ScopeWrite), h.CachePurge)
+		v1.GET("/bots", h.BotList)
+		v1.GET("/policies", h.PolicyList)
+		v1.GET("/nodes", h.NodeList)
+		v1.GET("/certs", h.CertList)
+		v1.GET("/tasks", h.TasksList)
+		v1.GET("/notify/logs", h.NotifyLogs)
+		v1.POST("/notify/test", middleware.RequireAPIScope(middleware.ScopeWrite), h.NotifyTest)
 	}
 
 	// SSE 单独一组：不套 Audit（长连接会让审计中间件一直挂着），也不套 CSRF

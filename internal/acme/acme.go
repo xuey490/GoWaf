@@ -418,6 +418,10 @@ func (m *Manager) ValidateOrder(id string) (*Order, error) {
 		return m.failOrder(o, fmt.Errorf("写入私钥失败: %w", err)), nil
 	}
 
+	// 4.5) 记录签发标记：自动续期（renew.go RenewDue）只认本进程 ACME 签发过的域名，
+	// 避免把管理员手工上传的第三方证书域名也拿去下单。
+	m.markIssued(o.Domains)
+
 	// 5) 热加载证书：SNI 表整体替换，无需重启。
 	if m.opts.ReloadCerts != nil {
 		if err := m.opts.ReloadCerts(); err != nil {

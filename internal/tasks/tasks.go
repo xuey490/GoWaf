@@ -12,6 +12,7 @@
 package tasks
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -30,6 +31,7 @@ import (
 const (
 	TaskCleanEvents = "clean_events" // 清理过期攻击事件
 	TaskBackupRules = "backup_rules" // 备份检测规则快照
+	TaskBackupDB    = "backup_db"    // SQLite 主库一致性备份
 )
 
 // defTask 内置任务定义。
@@ -43,6 +45,7 @@ type defTask struct {
 var builtinTasks = map[string]defTask{
 	TaskCleanEvents: {intervalH: 6, paramsJSON: `{"retainDays":30}`}, // 默认每 6 小时清理，保留 30 天
 	TaskBackupRules: {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份，保留 10 份
+	TaskBackupDB:    {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份主库，保留 10 份
 }
 
 // validParams 校验任务参数的合法性与取值范围。
@@ -62,6 +65,14 @@ func validParams(name string, params map[string]float64) string {
 		v, ok := params["keep"]
 		if !ok {
 			return "backup_rules 需要 keep 参数"
+		}
+		if v < 1 || v > 100 {
+			return "keep 必须在 1~100 之间"
+		}
+	case TaskBackupDB:
+		v, ok := params["keep"]
+		if !ok {
+			return "backup_db 需要 keep 参数"
 		}
 		if v < 1 || v > 100 {
 			return "keep 必须在 1~100 之间"
@@ -264,6 +275,8 @@ func (r *Runner) Run(name string) (result string, err error) {
 		result, err = r.runCleanEvents(row.Params)
 	case TaskBackupRules:
 		result, err = r.runBackupRules(row.Params)
+	case TaskBackupDB:
+		result, err = r.runBackupDB(row.Params)
 	}
 
 	elapsed := time.Since(start).Milliseconds() // 本次执行耗时（毫秒）
@@ -358,6 +371,27 @@ func (r *Runner) runBackupRules(paramsJSON string) (string, error) {
 
 	removed := pruneBackups(r.backupDir, "rules-", p.Keep)
 	return fmt.Sprintf("已备份 %d 条规则 → %s（清理旧快照 %d 份）", len(rules), filepath.Base(file), removed), nil
+}
+
+// runBackupDB 备份 SQLite 主库（VACUUM INTO 一致性快照）。
+// 参数 paramsJSON：任务参数 JSON（字段 keep，保留份数）；非法时回退默认 10 份。
+// 返回：结果描述字符串（备份文件名与保留份数）；备份执行失败时返回错误。
+// 输出目录 = <backupDir>/db/，与规则快照同根，便于统一运维。
+func (r *Runner) runBackupDB(paramsJSON string) (string, error) {
+	keep := 10
+	var p struct {
+		Keep int `json:"keep"`
+	}
+	if err := json.Unmarshal([]byte(paramsJSON), &p); err != nil || p.Keep <= 0 {
+		p.Keep = 10
+	}
+	keep = p.Keep
+	dir := filepath.Join(r.backupDir, "db")
+	name, err := r.st.BackupDB(context.Background(), dir, keep)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("已备份主库 → %s（保留 %d 份）", filepath.Base(name), keep), nil
 }
 
 // pruneBackups 按文件名（含时间戳，字典序即时间序）降序排序，保留最新 keep 份，删除其余。

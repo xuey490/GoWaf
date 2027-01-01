@@ -9,7 +9,7 @@
 openapi: 3.0.3
 info:
   title: GoWAF OpenAPI
-  version: "1.4.0"
+  version: "1.5.0"
   description: |
     GoWAF 控制面对外契约。响应包装 {code, msg, data}；下文各接口的 schema 描述
     均指 data 字段内容。
@@ -149,6 +149,105 @@ paths:
       summary: 吊销 API Token（需要 write 作用域）
       tags: [tokens]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: OK } }
+  # ===== v1.5.0 追加域 =====
+  /api/v1/backups:
+    get:
+      summary: 数据库备份文件列表
+      tags: [backups]
+      responses: { "200": { description: OK } }
+  /api/v1/backups/run:
+    post:
+      summary: 立即执行一次库备份（需要 write 作用域）
+      tags: [backups]
+      parameters:
+        - { name: keep, in: query, schema: { type: integer, default: 10 }, description: 保留份数 1~100 }
+      responses: { "200": { description: OK } }
+  /api/v1/backups/download:
+    get:
+      summary: 下载备份文件（attachment）
+      tags: [backups]
+      parameters: [{ name: name, in: query, required: true, schema: { type: string, pattern: "^gowaf-\\d{8}-\\d{6}\\.db$" } }]
+      responses: { "200": { description: 文件流 }, "400": { description: 非法文件名 }, "404": { description: 不存在 } }
+  /api/v1/backups/{name}:
+    delete:
+      summary: 删除备份文件（需要 write 作用域）
+      tags: [backups]
+      parameters: [{ name: name, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: 不存在 } }
+  /api/v1/audit:
+    get:
+      summary: 审计日志列表（audit:read）
+      tags: [audit]
+      parameters:
+        - { name: current, in: query, schema: { type: integer } }
+        - { name: size, in: query, schema: { type: integer } }
+        - { name: from, in: query, schema: { type: integer }, description: 起始毫秒时间戳 }
+        - { name: to, in: query, schema: { type: integer }, description: 结束毫秒时间戳 }
+        - { name: operator, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: object, in: query, schema: { type: string } }
+      responses: { "200": { description: OK } }
+  /api/v1/audit/export:
+    get:
+      summary: 审计日志 CSV 导出（≤10 万行，audit:read）
+      tags: [audit]
+      parameters:
+        - { name: from, in: query, schema: { type: integer } }
+        - { name: to, in: query, schema: { type: integer } }
+      responses: { "200": { description: text/csv 附件 } }
+  /api/v1/cache/stats:
+    get:
+      summary: 页面缓存统计（命中率/容量/条目数）
+      tags: [cache]
+      responses: { "200": { description: OK } }
+  /api/v1/cache/purge:
+    post:
+      summary: 清空页面缓存（需要 write 作用域）
+      tags: [cache]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                site: { type: string, description: 站点名（空=全部） }
+                prefix: { type: string, description: 路径前缀（空=不过滤） }
+      responses: { "200": { description: OK } }
+  /api/v1/bots:
+    get:
+      summary: Bot 管理策略列表
+      tags: [bots]
+      responses: { "200": { description: OK } }
+  /api/v1/policies:
+    get:
+      summary: 精准访问控制策略列表
+      tags: [policies]
+      responses: { "200": { description: OK } }
+  /api/v1/nodes:
+    get:
+      summary: 接入节点列表（心跳状态）
+      tags: [nodes]
+      responses: { "200": { description: OK } }
+  /api/v1/certs:
+    get:
+      summary: 证书清单（含有效期）
+      tags: [certs]
+      responses: { "200": { description: OK } }
+  /api/v1/tasks:
+    get:
+      summary: 计划任务列表（含最近执行结果）
+      tags: [tasks]
+      responses: { "200": { description: OK } }
+  /api/v1/notify/logs:
+    get:
+      summary: 告警发送记录
+      tags: [notify]
+      responses: { "200": { description: OK } }
+  /api/v1/notify/test:
+    post:
+      summary: 发送测试告警（需要 write 作用域）
+      tags: [notify]
       responses: { "200": { description: OK } }
 components:
   securitySchemes:

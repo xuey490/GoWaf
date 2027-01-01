@@ -32,6 +32,7 @@ import (
 	"gowaf/internal/guard"
 	"gowaf/internal/intel"
 	"gowaf/internal/logship"
+	"gowaf/internal/metrics"
 	"gowaf/internal/notify"
 	"gowaf/internal/policy"
 	"gowaf/internal/proxy"
@@ -370,6 +371,8 @@ func New(cfg *config.Config, st *store.Store, certs *proxy.CertManager, version 
 		started:   time.Now(),
 	}
 	// 预置空快照占位：首次 Reload 前，数据面读路径也不会拿到 nil 指针。
+	// 页面缓存观测回调 → Prometheus（waf_cache_* 指标）。
+	r.Cache.SetObservers(metrics.CacheObservers())
 	r.router.Store(&proxy.Router{})
 	r.iplist.Store(&guard.IPList{})
 	r.cache.Store(&map[string]string{})

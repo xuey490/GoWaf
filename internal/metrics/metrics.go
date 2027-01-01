@@ -7,6 +7,8 @@ package metrics
 import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"gowaf/internal/cache"
 )
 
 // 全局指标集合。命名遵循 Prometheus 惯例：waf_名称_单位；
@@ -158,4 +160,49 @@ var (
 		Name: "waf_logship_dropped_total",
 		Help: "外发队列满或发送失败丢弃的事件条数",
 	})
+
+	// ===== 页面缓存（运维批次）=====
+
+	// CacheHits 页面缓存命中次数（Counter）。标签 site：站点名。
+	CacheHits = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_cache_hits_total",
+		Help: "页面缓存命中次数",
+	}, []string{"site"})
+
+	// CacheMisses 页面缓存未命中次数（Counter）。标签 site：站点名；
+	// 仅缓存开关开启时计数。
+	CacheMisses = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_cache_misses_total",
+		Help: "页面缓存未命中次数",
+	}, []string{"site"})
+
+	// CacheEvictions 因容量淘汰的对象数（Counter）。标签 site：被淘汰对象所属站点。
+	CacheEvictions = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_cache_evictions_total",
+		Help: "页面缓存因容量淘汰的对象数",
+	}, []string{"site"})
+
+	// CacheEntries 当前缓存对象数量（Gauge），随清理周期刷新。
+	CacheEntries = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "waf_cache_entries",
+		Help: "页面缓存当前对象数量",
+	})
 )
+
+// CacheObservers 把缓存事件接到 Prometheus 指标的观测回调集合，
+// 由装配层一行注入缓存管理器：mgr.SetObservers(metrics.CacheObservers())。
+// 回调内只做计数器打点，非阻塞；panic 已由缓存侧兜底。
+func CacheObservers() cache.Observers {
+	return cache.Observers{
+		OnHit:   func(site string) { CacheHits.WithLabelValues(site).Inc() },
+		OnMiss:  func(site string) { CacheMisses.WithLabelValues(site).Inc() },
+		OnEvict: func(site string, n int64) { CacheEvictions.WithLabelValues(site).Add(float64(n)) },
+		OnPurge: func(site string, n int64) {
+			if site == "" {
+				site = "*"
+			}
+			CacheEvictions.WithLabelValues(site).Add(float64(n))
+		},
+		OnStats: func(entries, _ int64) { CacheEntries.Set(float64(entries)) },
+	}
+}
