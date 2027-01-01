@@ -136,6 +136,8 @@ func NewRouter(o Options) *gin.Engine {
 			// 数据库备份
 			authed.GET("/backups", h.BackupList)
 			authed.GET("/backups/download", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDownload)
+			// 远程规则包订阅
+			authed.GET("/rulepacks", h.RulePackList)
 			authed.GET("/tokens", h.TokenList)
 
 			// 证书管理（本地证书 + ACME 签发订单）
@@ -271,6 +273,12 @@ func NewRouter(o Options) *gin.Engine {
 				// 数据库备份（settings:write）
 				w.POST("/backups/run", middleware.RequirePerm(o.Store, "settings:write"), h.BackupRun)
 				w.DELETE("/backups/:name", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDelete)
+
+				// 远程规则包订阅（rule:write）
+				w.POST("/rulepacks", middleware.RequirePerm(o.Store, "rule:write"), h.RulePackCreate)
+				w.PUT("/rulepacks/:id", middleware.RequirePerm(o.Store, "rule:write"), h.RulePackUpdate)
+				w.DELETE("/rulepacks/:id", middleware.RequirePerm(o.Store, "rule:write"), h.RulePackDelete)
+				w.POST("/rulepacks/:id/sync", middleware.RequirePerm(o.Store, "rule:write"), h.RulePackSync)
 			}
 		}
 	}
@@ -312,6 +320,12 @@ func NewRouter(o Options) *gin.Engine {
 
 		v1.GET("/audit", h.AuditList)
 		v1.GET("/audit/export", h.AuditExport)
+
+		v1.GET("/rulepacks", h.RulePackList)
+		v1.POST("/rulepacks", middleware.RequireAPIScope(middleware.ScopeWrite), h.RulePackCreate)
+		v1.PUT("/rulepacks/:id", middleware.RequireAPIScope(middleware.ScopeWrite), h.RulePackUpdate)
+		v1.DELETE("/rulepacks/:id", middleware.RequireAPIScope(middleware.ScopeWrite), h.RulePackDelete)
+		v1.POST("/rulepacks/:id/sync", middleware.RequireAPIScope(middleware.ScopeWrite), h.RulePackSync)
 
 		v1.GET("/cache/stats", h.CacheStats)
 		v1.POST("/cache/purge", middleware.RequireAPIScope(middleware.ScopeWrite), h.CachePurge)

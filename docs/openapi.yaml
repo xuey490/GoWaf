@@ -242,6 +242,45 @@ paths:
         - { name: from, in: query, schema: { type: integer } }
         - { name: to, in: query, schema: { type: integer } }
       responses: { "200": { description: text/csv 附件 } }
+  /api/v1/rulepacks:
+    get:
+      summary: 远程规则包订阅列表
+      tags: [rulepacks]
+      responses: { "200": { description: OK } }
+    post:
+      summary: 新增订阅（需要 write 作用域；syncNow=true 立即同步）
+      tags: [rulepacks]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, sourceUrl]
+              properties:
+                name: { type: string, maxLength: 64 }
+                sourceUrl: { type: string, format: uri }
+                sha256: { type: string, description: 期望摘要 hex（空=不校验） }
+                format: { type: string, enum: [seclang, yaml], default: seclang }
+                enabled: { type: integer, enum: [0, 1], default: 1 }
+                syncNow: { type: boolean, default: false }
+      responses: { "200": { description: OK }, "400": { description: 参数不合法 }, "409": { description: 重名 } }
+  /api/v1/rulepacks/{id}:
+    put:
+      summary: 修改订阅（需要 write 作用域）
+      tags: [rulepacks]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: OK } }
+    delete:
+      summary: 删除订阅（需要 write 作用域）
+      tags: [rulepacks]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: OK } }
+  /api/v1/rulepacks/{id}/sync:
+    post:
+      summary: 立即同步该订阅（需要 write 作用域）
+      tags: [rulepacks]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses: { "200": { description: OK } }
   /api/v1/cache/stats:
     get:
       summary: 页面缓存统计（命中率/容量/条目数）

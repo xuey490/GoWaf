@@ -662,3 +662,22 @@ type Ja4Rule struct {
 // TableName 指定 Ja4Rule 模型对应的数据库表名。
 // 参数：无；返回：表名 "ja4_rules"。
 func (Ja4Rule) TableName() string { return "ja4_rules" }
+
+// RulePack 远程规则包订阅：定时拉取外部规则源，SHA-256 校验通过后导入既有
+// SecLang 包管理链路（internal/detect/seclang.go），Reload 后生效。
+type RulePack struct {
+	ID         uint   `gorm:"primaryKey;autoIncrement" json:"id"`                              // 主键，自增
+	Name       string `gorm:"column:name;size:64;not null" json:"name"`                        // 订阅名称
+	SourceURL  string `gorm:"column:source_url;size:512;not null;default:''" json:"sourceUrl"` // 规则包下载地址（http/https）
+	SHA256     string `gorm:"column:sha256;size:64;not null;default:''" json:"sha256"`         // 期望摘要（hex；空=不校验）
+	Format     string `gorm:"column:format;size:16;not null;default:seclang" json:"format"`    // 包格式：seclang / yaml
+	Enabled    int    `gorm:"column:enabled;not null;default:1" json:"enabled"`                // 是否启用同步
+	LastSyncAt int64  `gorm:"column:last_sync_at;not null;default:0" json:"lastSyncAt"`        // 最近成功同步时间（Unix 毫秒）
+	LastError  string `gorm:"column:last_error;size:512;not null;default:''" json:"lastError"` // 最近一次同步的错误信息（空=成功）
+	CreatedAt  int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`           // 创建时间（Unix 毫秒）
+	UpdatedAt  int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`           // 更新时间（Unix 毫秒）
+}
+
+// TableName 指定 RulePack 模型对应的数据库表名。
+// 参数：无；返回：表名 "rulepacks"。
+func (RulePack) TableName() string { return "rulepacks" }

@@ -29,9 +29,10 @@ import (
 
 // 内置任务名（tasks 表主键，同时作为任务分发依据）。
 const (
-	TaskCleanEvents = "clean_events" // 清理过期攻击事件
-	TaskBackupRules = "backup_rules" // 备份检测规则快照
-	TaskBackupDB    = "backup_db"    // SQLite 主库一致性备份
+	TaskCleanEvents   = "clean_events"   // 清理过期攻击事件
+	TaskBackupRules   = "backup_rules"   // 备份检测规则快照
+	TaskBackupDB      = "backup_db"      // SQLite 主库一致性备份
+	TaskSyncRulePacks = "sync_rulepacks" // 远程规则包订阅同步（rulesync）
 )
 
 // defTask 内置任务定义。
@@ -43,10 +44,15 @@ type defTask struct {
 // builtinTasks 内置任务及其默认配置：首次启动由 EnsureSeeded 播种进 tasks 表，
 // 之后以表中行为准（用户可调整间隔与参数）。
 var builtinTasks = map[string]defTask{
-	TaskCleanEvents: {intervalH: 6, paramsJSON: `{"retainDays":30}`}, // 默认每 6 小时清理，保留 30 天
-	TaskBackupRules: {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份，保留 10 份
-	TaskBackupDB:    {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份主库，保留 10 份
+	TaskCleanEvents:   {intervalH: 6, paramsJSON: `{"retainDays":30}`}, // 默认每 6 小时清理，保留 30 天
+	TaskBackupRules:   {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份，保留 10 份
+	TaskBackupDB:      {intervalH: 24, paramsJSON: `{"keep":10}`},      // 默认每 24 小时备份主库，保留 10 份
+	TaskSyncRulePacks: {intervalH: 6, paramsJSON: `{}`},                // 默认每 6 小时同步全部启用订阅
 }
+
+// RulePackSyncRunner 远程规则包同步的执行体，由 app 装配层注入（internal/rulesync）。
+// nil 时任务按「未装配」成功返回，避免误告警；params 支持 {"packID": 3} 只同步单个。
+var RulePackSyncRunner func(ctx context.Context, params map[string]any) error
 
 // validParams 校验任务参数的合法性与取值范围。
 // 参数 name：任务名；参数 params：待校验的参数键值对（JSON 反序列化后的数值）。
@@ -76,6 +82,10 @@ func validParams(name string, params map[string]float64) string {
 		}
 		if v < 1 || v > 100 {
 			return "keep 必须在 1~100 之间"
+		}
+	case TaskSyncRulePacks:
+		if v, ok := params["packID"]; ok && v < 0 {
+			return "packID 不能为负"
 		}
 	default:
 		return "未知任务: " + name
@@ -277,6 +287,8 @@ func (r *Runner) Run(name string) (result string, err error) {
 		result, err = r.runBackupRules(row.Params)
 	case TaskBackupDB:
 		result, err = r.runBackupDB(row.Params)
+	case TaskSyncRulePacks:
+		result, err = r.runSyncRulePacks(row.Params)
 	}
 
 	elapsed := time.Since(start).Milliseconds() // 本次执行耗时（毫秒）
@@ -392,6 +404,27 @@ func (r *Runner) runBackupDB(paramsJSON string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("已备份主库 → %s（保留 %d 份）", filepath.Base(name), keep), nil
+}
+
+// runSyncRulePacks 触发远程规则包订阅同步。
+// 参数 paramsJSON：任务参数 JSON（可含 packID，只同步单个订阅）。
+// 返回：结果描述；执行体未装配时按成功返回说明文案（避免误告警），
+// 同步失败时返回错误（错误详情在 rulepacks.last_error）。
+func (r *Runner) runSyncRulePacks(paramsJSON string) (string, error) {
+	if RulePackSyncRunner == nil {
+		return "未装配 rulesync 执行体（无订阅同步需求时可停用本任务）", nil
+	}
+	var params map[string]any
+	if paramsJSON != "" {
+		_ = json.Unmarshal([]byte(paramsJSON), &params)
+	}
+	if err := RulePackSyncRunner(context.Background(), params); err != nil {
+		return "", err
+	}
+	if id, ok := params["packID"]; ok {
+		return fmt.Sprintf("已触发规则包 %v 同步", id), nil
+	}
+	return "已触发全部订阅同步", nil
 }
 
 // pruneBackups 按文件名（含时间戳，字典序即时间序）降序排序，保留最新 keep 份，删除其余。
