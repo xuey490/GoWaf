@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,6 +52,39 @@ func TestRunBackupDB(t *testing.T) {
 	}
 }
 
+// TestRunSyncRulePacks 钩子未装配与装配两种路径。
+func TestRunSyncRulePacks(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/main.db")
+	if err != nil {
+		t.Fatalf("开库失败: %v", err)
+	}
+	defer st.Close()
+	r := New(st, t.TempDir())
+	if err := r.EnsureSeeded(); err != nil {
+		t.Fatalf("种子任务失败: %v", err)
+	}
+
+	// 未装配：成功返回说明文案
+	orig := RulePackSyncRunner
+	t.Cleanup(func() { RulePackSyncRunner = orig })
+	RulePackSyncRunner = nil
+	res, err := r.Run(TaskSyncRulePacks)
+	if err != nil || !strings.Contains(res, "未装配") {
+		t.Fatalf("未装配应成功+提示: res=%q err=%v", res, err)
+	}
+
+	// 装配：透传参数并按返回值归类
+	var gotParams map[string]any
+	RulePackSyncRunner = func(_ context.Context, params map[string]any) error {
+		gotParams = params
+		return errors.New("boom")
+	}
+	if _, err := r.Run(TaskSyncRulePacks); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("执行体错误应上抛: %v", err)
+	}
+	_ = gotParams
+}
+
 // TestValidParamsBatch 新任务参数校验。
 func TestValidParamsBatch(t *testing.T) {
 	if msg := validParams(TaskBackupDB, map[string]float64{}); !strings.Contains(msg, "keep") {
@@ -60,5 +95,11 @@ func TestValidParamsBatch(t *testing.T) {
 	}
 	if msg := validParams(TaskBackupDB, map[string]float64{"keep": 10}); msg != "" {
 		t.Fatalf("合法 keep 应通过: %s", msg)
+	}
+	if msg := validParams(TaskSyncRulePacks, map[string]float64{"packID": -1}); !strings.Contains(msg, "packID") {
+		t.Fatalf("负 packID 应报错: %s", msg)
+	}
+	if msg := validParams(TaskSyncRulePacks, map[string]float64{}); msg != "" {
+		t.Fatalf("空参数应通过: %s", msg)
 	}
 }

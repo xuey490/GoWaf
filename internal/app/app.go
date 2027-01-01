@@ -33,6 +33,7 @@ import (
 	"gowaf/internal/metrics"
 	"gowaf/internal/notify"
 	"gowaf/internal/proxy"
+	"gowaf/internal/rulesync"
 	"gowaf/internal/runtime"
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
@@ -110,6 +111,10 @@ func New(cfg *config.Config, version string) (*App, error) {
 	taskRunner := tasks.New(st, filepath.Join(cfg.BaseDir(), "backups"))
 	if err := taskRunner.EnsureSeeded(); err != nil {
 		return nil, fmt.Errorf("初始化计划任务: %w", err)
+	}
+	// 远程规则包订阅同步：tasks.sync_rulepacks 的执行体（nil 时任务按未装配跳过）
+	tasks.RulePackSyncRunner = func(ctx context.Context, params map[string]any) error {
+		return rulesync.SyncParams(rt, params)
 	}
 
 	// 首次重载：站点/规则/名单/设置全部进内存
