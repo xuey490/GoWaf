@@ -72,6 +72,16 @@ const (
 	KeyBanMaxStrikes   = "guard.ban_max_strikes"  // 累计 strike 上限，达到即封禁
 	KeyBanStrikeReset  = "guard.ban_strike_reset" // strike 计数重置窗口（秒）
 
+	// 页面模板换肤：挑战页/验证码页/等候室页/上游 502 页的全局自定义 HTML。
+	// 空 = 使用内置模板；占位符与站点级拦截页一致（{{status}}/{{reason}}/{{reqid}}/{{site}}）。
+	KeyPageChallengeHTML = "page.challenge_html"
+	KeyPageCaptchaHTML   = "page.captcha_html"
+	KeyPageWaitingHTML   = "page.waiting_html"
+	KeyPageError502HTML  = "page.error502_html"
+	// KeyWSRequirePass WebSocket 升级请求是否要求已持有人机校验通行证（waf_pass）。
+	// 开启后未换证的 WS 升级一律 403，堵住「升级后 Hijack 旁路整个检测管线」的隧道滥用。
+	KeyWSRequirePass = "guard.ws.require_pass"
+
 	// CRS 第二引擎（OWASP CRS / Coraza）。
 	KeyCRSEnabled  = "engine.crs.enabled"  // 是否启用 CRS 第二引擎
 	KeyCRSMode     = "engine.crs.mode"     // CRS 处置模式（如 block）
