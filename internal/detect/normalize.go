@@ -86,12 +86,42 @@ func toHalfWidth(s string) string {
 
 // stripSQLComment 去掉 /* */ 块注释（支持嵌套）与 -- 行注释，
 // 防止 /*!50000union*/ 这类 MySQL 版本注释拆散关键字绕过检测。
+// 未闭合的 /* 不视为注释：XPath（//*[contains(..)]）、URL 通配等合法形态
+// 会以未闭合 /* 出现，原实现会把其后整段文本吞掉（成片漏检的根因）。
+// 处理：定位最后一个未闭合的 /*，按字面量保留，前后两段递归续扫。
 // 参数 s：原始字符串。
 // 返回 string：删除注释后的字符串（不含注释标记的输入原样返回）。
 func stripSQLComment(s string) string {
 	if !strings.Contains(s, "/*") && !strings.Contains(s, "--") {
 		return s
 	}
+	out, depth := stripCommentOnce(s)
+	if depth == 0 {
+		return out
+	}
+	// 递归深度有界（每次消费一个未闭合 /*），防止病态输入打爆
+	return stripCommentBounded(s, 0)
+}
+
+// stripCommentBounded 带递归深度护栏的注释剥离：定位最后一个未闭合 /*，
+// 前缀与 /* 之后的内容分别按同规则处理。
+// 参数 s：原文；参数 level：当前递归深度（上限 4）。
+func stripCommentBounded(s string, level int) string {
+	if level >= 4 {
+		out, _ := stripCommentOnce(s)
+		return out
+	}
+	src := lastUnclosedOpener(s)
+	if src < 0 {
+		out, _ := stripCommentOnce(s)
+		return out
+	}
+	return stripCommentBounded(s[:src], level+1) + "/*" + stripCommentBounded(s[src+2:], level+1)
+}
+
+// stripCommentOnce 单轮扫描：剥离成对 /* */ 与 -- 行注释。
+// 返回 (结果串, 未闭合块注释深度)。
+func stripCommentOnce(s string) (string, int) {
 	var b strings.Builder
 	b.Grow(len(s))
 	depth := 0 // 块注释嵌套深度
@@ -125,7 +155,31 @@ func stripSQLComment(s string) string {
 		b.WriteByte(s[i])
 		i++
 	}
-	return b.String()
+	return b.String(), depth
+}
+
+// lastUnclosedOpener 用栈配对 /* */，返回最后一个未闭合 /* 的源索引。
+// 参数 s：原文。
+// 返回 int：索引；全部闭合时返回 -1。
+func lastUnclosedOpener(s string) int {
+	stack := []int{}
+	for i := 0; i+1 < len(s); {
+		if s[i] == '/' && s[i+1] == '*' {
+			stack = append(stack, i)
+			i += 2
+			continue
+		}
+		if s[i] == '*' && s[i+1] == '/' && len(stack) > 0 {
+			stack = stack[:len(stack)-1]
+			i += 2
+			continue
+		}
+		i++
+	}
+	if len(stack) == 0 {
+		return -1
+	}
+	return stack[len(stack)-1]
 }
 
 // IsStaticPath 判断是否为静态资源路径，静态资源跳过内容检测（性能关键）。

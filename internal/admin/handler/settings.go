@@ -83,6 +83,17 @@ var allowedSettingKeys = map[string]struct{}{
 	runtime.KeySemGraphQLiScore:     {},
 	runtime.KeySemPromptScore:       {},
 
+	// 语义通道 v1.7 扩类（XSLT/SSI/CSV 公式/JNDI/JWT/Shellshock/类加载/远程文件包含/XQuery/HTTPoxy）
+	runtime.KeySemXSLTScore:      {},
+	runtime.KeySemSSIScore:       {},
+	runtime.KeySemCSVIScore:      {},
+	runtime.KeySemJNDIScore:      {},
+	runtime.KeySemJWTScore:       {},
+	runtime.KeySemShellshkScore:  {},
+	runtime.KeySemClassloadScore: {},
+	runtime.KeySemRFIScore:       {},
+	runtime.KeySemXQueryScore:    {},
+	runtime.KeySemHttpoxyScore:   {},
 	// 响应体敏感信息过滤
 	runtime.KeyRespFilterEnabled:  {},
 	runtime.KeyRespFilterMode:     {},
@@ -499,7 +510,10 @@ func validateSetting(key, value string) string {
 		runtime.KeySemXXEScore, runtime.KeySemSSTIScore, runtime.KeySemExprScore, runtime.KeySemDeserScore,
 		runtime.KeySemTraverScore, runtime.KeySemLFIScore, runtime.KeySemNoSQLiScore, runtime.KeySemLDAPiScore,
 		runtime.KeySemXPathScore, runtime.KeySemCRLFScore, runtime.KeySemOpenRedirectScore, runtime.KeySemPrototypeScore,
-		runtime.KeySemSmuggScore, runtime.KeySemWebshellScore, runtime.KeySemGraphQLiScore, runtime.KeySemPromptScore:
+		runtime.KeySemSmuggScore, runtime.KeySemWebshellScore, runtime.KeySemGraphQLiScore, runtime.KeySemPromptScore,
+		runtime.KeySemXSLTScore, runtime.KeySemSSIScore, runtime.KeySemCSVIScore, runtime.KeySemJNDIScore,
+		runtime.KeySemJWTScore, runtime.KeySemShellshkScore, runtime.KeySemClassloadScore, runtime.KeySemRFIScore,
+		runtime.KeySemXQueryScore, runtime.KeySemHttpoxyScore:
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 0 || n > 1000 {
 			return key + " 必须是 0~1000 的整数（0=禁用该类别）"

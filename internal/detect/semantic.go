@@ -57,20 +57,31 @@ const (
 	DefaultSemPrototypeScore    = 40 // 原型链污染：__proto__/constructor.prototype 链
 	DefaultSemSmuggScore        = 45 // HTTP 走私：TE/CL 冲突头组合（只判头）
 	// —— 第二批：对抗性强，压低分值靠挑战而非拦截 ——
-	DefaultSemWebshellScore  = 40 // Webshell：错误抑制 eval、/e 修饰符、变量函数调用
-	DefaultSemGraphQLiScore  = 35 // GraphQL 攻击：内省查询、别名轰炸、批量查询数组
-	DefaultSemPromptScore    = 30 // LLM 提示注入：指令覆盖/系统提示泄露结构
+	DefaultSemWebshellScore = 40 // Webshell：错误抑制 eval、/e 修饰符、变量函数调用
+	DefaultSemGraphQLiScore = 35 // GraphQL 攻击：内省查询、别名轰炸、批量查询数组
+	DefaultSemPromptScore   = 30 // LLM 提示注入：指令覆盖/系统提示泄露结构
+	// —— 第三批（v1.7 扩类：结构特征清晰、误报面可控，语义 19→29 类）——
+	DefaultSemXSLTScore      = 35 // XSLT 注入：xsl 指令与 document() 取值
+	DefaultSemSSIScore       = 45 // SSI 注入：<!--#exec/#include 指令
+	DefaultSemCSVIScore      = 30 // CSV/公式注入：单元格起始的 DDE/命令公式
+	DefaultSemJNDIScore      = 45 // JNDI 注入：${jndi:ldap://...} 与嵌套混淆
+	DefaultSemJWTScore       = 35 // JWT 攻击：alg=none、kid 注入、jku/x5u 外链
+	DefaultSemShellshkScore  = 45 // Shellshock：() { :;}; 函数定义头
+	DefaultSemClassloadScore = 45 // Spring 类加载操纵：class.module.classLoader
+	DefaultSemRFIScore       = 30 // 远程文件包含：file/page 等参数携带外链
+	DefaultSemXQueryScore    = 35 // XQuery 注入：FLWOR / doc() / collection()
+	DefaultSemHttpoxyScore   = 35 // HTTPoxy：请求携带 Proxy: 头
 )
 
 // 语义通道规则标识与分类（面板/例外规则按 ID 精确治理）。
 const (
-	RuleIDSemCmdi  = "sem-cmdi"
-	RuleIDSemRCE   = "sem-rce"
-	RuleIDSemSSRF  = "sem-ssrf"
-	RuleIDSemXXE   = "sem-xxe"
-	RuleIDSemSSTI  = "sem-ssti"
-	RuleIDSemExpr  = "sem-expr"
-	RuleIDSemDeser = "sem-deser"
+	RuleIDSemCmdi         = "sem-cmdi"
+	RuleIDSemRCE          = "sem-rce"
+	RuleIDSemSSRF         = "sem-ssrf"
+	RuleIDSemXXE          = "sem-xxe"
+	RuleIDSemSSTI         = "sem-ssti"
+	RuleIDSemExpr         = "sem-expr"
+	RuleIDSemDeser        = "sem-deser"
 	RuleIDSemTraver       = "sem-traver"
 	RuleIDSemLFI          = "sem-lfi"
 	RuleIDSemNoSQLi       = "sem-nosqli"
@@ -83,14 +94,24 @@ const (
 	RuleIDSemWebshell     = "sem-webshell"
 	RuleIDSemGraphQLi     = "sem-graphqli"
 	RuleIDSemPrompt       = "sem-prompt"
+	RuleIDSemXSLT         = "sem-xslt"
+	RuleIDSemSSI          = "sem-ssi"
+	RuleIDSemCSVI         = "sem-csvi"
+	RuleIDSemJNDI         = "sem-jndi"
+	RuleIDSemJWT          = "sem-jwt"
+	RuleIDSemShellshk     = "sem-shellshk"
+	RuleIDSemClassload    = "sem-classload"
+	RuleIDSemRFI          = "sem-rfi"
+	RuleIDSemXQuery       = "sem-xquery"
+	RuleIDSemHttpoxy      = "sem-httpoxy"
 
-	CategoryCmdi  = "cmdi"
-	CategoryRCE   = "rce"
-	CategorySSRF  = "ssrf"
-	CategoryXXE   = "xxe"
-	CategorySSTI  = "ssti"
-	CategoryExpr  = "expr"
-	CategoryDeser = "deser"
+	CategoryCmdi         = "cmdi"
+	CategoryRCE          = "rce"
+	CategorySSRF         = "ssrf"
+	CategoryXXE          = "xxe"
+	CategorySSTI         = "ssti"
+	CategoryExpr         = "expr"
+	CategoryDeser        = "deser"
 	CategoryTraver       = "traver"
 	CategoryLFI          = "lfi"
 	CategoryNoSQLi       = "nosqli"
@@ -103,6 +124,16 @@ const (
 	CategoryWebshell     = "webshell"
 	CategoryGraphQLi     = "graphqli"
 	CategoryPrompt       = "prompt"
+	CategoryXSLT         = "xslt"
+	CategorySSI          = "ssi"
+	CategoryCSVI         = "csvi"
+	CategoryJNDI         = "jndi"
+	CategoryJWT          = "jwt"
+	CategoryShellshk     = "shellshk"
+	CategoryClassload    = "classload"
+	CategoryRFI          = "rfi"
+	CategoryXQuery       = "xquery"
+	CategoryHttpoxy      = "httpoxy"
 )
 
 // semScanLimit 单部位扫描文本上限（字节）。与 libi 同理：32KB 之后的
@@ -225,12 +256,8 @@ var (
 		{re: mustRe(`\{\{[^{}]{0,80}\|\s*(map|filter|sort|reduce)\s*\(?\s*[^{}]{0,80}(system|exec|passthru|shell_exec)`)},
 	}
 
-	// semExprRules 表达式/语言注入：SpEL、OGNL、EL、JNDI（Log4Shell）。
+	// semExprRules 表达式/语言注入：SpEL、OGNL、EL（JNDI 单列为 jndi 类）。
 	semExprRules = []semRule{
-		// JNDI lookup：Log4Shell 及各类 ${jndi:*} 注入（UA/Referer/路径均可携带）
-		{re: mustRe(`\$\{jndi:(ldap[s]?|rmi|dns|iiop|corba|http|nds):`)},
-		// ${jndi:${lower:...}} 等嵌套混淆变体
-		{re: mustRe(`\$\{jndi:\s*\$\{`)},
 		// OGNL：@java.lang.Runtime@getRuntime / %{...} 内反射
 		{re: mustRe(`@\s*java\.lang\.runtime@getruntime|%{[^}]{0,80}(@|runtime|processbuilder)[^}]{0,80}}`)},
 		// SpEL：T(java.lang.Runtime) / new java.lang.ProcessBuilder
@@ -335,18 +362,36 @@ var (
 		{re: mustRe(`//\*?\[\s*(not|text|position|last|contains)\s*\(`)},
 		// //node[@attr=' 或 /*[contains( 结构
 		{re: mustRe(`//\*?\[[^\]]{0,30}=\s*['"]|/\*\s*\[\s*contains\s*\(`)},
+		// 引号锚定的盲注探测函数（无 ][ 相邻要求的形态：' or position()=1）
+		{re: mustRe(`(?i)['\"]\s*(?:or|and)\s*(?:position|last)\s*\(\s*\)\s*[><=]`)},
+		// 引号锚定 + 计数函数直指根路径（' or count(/*)>0 / " or string-length(/*)>0）
+		{re: mustRe(`(?i)['\"]\s*(?:or|and)\s*(?:count|string-length)\s*\(\s*/`)},
+		// 根路径直开谓词（无 // 前缀：/*[contains(text(),'x')]）
+		{re: mustRe(`(?i)/\*\s*\[\s*(?:not|text|position|last|contains)\s*\(`)},
+		// 引号闭合 + 竖线 + 根路径（']|//user[ 联合注入形态）
+		{re: mustRe(`(?i)\]\s*\|\s*//`)},
+		// 密码节点文本探测（//users/user[password/text()='']）
+		{re: mustRe(`(?i)password\s*/\s*text\(\)`)},
 	}
 
 	// semCRLFRules CRLF/头注入：换行 + 头名 的结构。
-	// Normalize 会把换行压成空格，所以全部只判原文（onRaw）；且必须
-	// "换行紧邻头名+冒号"——裸 %0d%0a 在编码过的正常文本里会出现。
+	// Normalize 会把换行压成空格，所以全部只判原文（onRaw）；
+	// (?i) 必须保留：多层解码变体保留原始大小写（Location 等），
+	// 编码冒号 %3a 与真实冒号都要认。
 	semCRLFRules = []semRule{
-		// 已编码 CRLF 紧邻头名（URL 编码态在原文里就是 %0d%0a）
-		{re: mustRe(`%0d%0a\s*[a-z][a-z0-9-]{2,20}:|%0a%0d\s*[a-z][a-z0-9-]{2,20}:`), onRaw: true},
+		// 编码态 CRLF 紧邻头名：单层 %0d%0a / 双层 %250d%250a / 三层 %25250d%25250a /
+		// 全编码 %25%30d%25%30a，允许其间插一段 SQL 注释形态的混淆（comment 变体）。
+		{re: mustRe(`(?i)(?:%25250d%25250a|%250d%250a|%0d%0a|%25%30d%25%30a|%0a%0d)\s*(?:/\*[^*\r\n]{0,20}\*/)?\s*[a-z][a-z0-9-]{1,20}\s*(?::|%3a)`), onRaw: true},
 		// 真实 CRLF 紧邻响应头名（头拆分的最终形态）
-		{re: mustRe(`[\r\n]\s*(location|set-cookie|content-length|content-type|content-disposition|x-forwarded|x-injected|host)\s*:`), onRaw: true},
+		{re: mustRe(`(?i)[\r\n]\s*(location|set-cookie|content-length|content-type|content-disposition|x-forwarded|x-injected|host)\s*:`), onRaw: true},
+		// 单层编码 LF + 已知危险头前缀（identity 形态：%0aContent-Length:0）
+		{re: mustRe(`(?i)%0a\s*(?:/\*[^*\r\n]{0,20}\*/)?\s*(?:location|set-cookie|content-|x-|host|refresh|forwarded)[a-z0-9-]{0,20}\s*(?::|%3a)`), onRaw: true},
 		// CRLF + 注入标记头（X-Forwarded-For 伪造与自造头的组合）
-		{re: mustRe(`[\r\n]%0d?%0a?\s*(x-[a-z-]{2,20})\s*:`), onRaw: true},
+		{re: mustRe(`(?i)[\r\n]%0d?%0a?\s*(x-[a-z-]{2,20})\s*:`), onRaw: true},
+		// HTML 实体编码态（&#13;&#10; / &#x0d;&#x0a;，不进 Normalize 的 URL 解码）
+		{re: mustRe(`(?i)&#(?:x?0*d|13);\s*&(?:x?0*a|10);[^a-z0-9]{0,8}[a-z][a-z0-9-]{1,20}\s*(?::|%3a)`), onRaw: true},
+		// unicode 转义态（\u000d\u000a / %u000d%u000a，变体解码盲区直接在原文判）
+		{re: mustRe(`(?i)(?:\\u|%u)?000d\s*(?:\\u|%u)?000a[^a-z0-9]{0,8}[a-z][a-z0-9-]{1,20}\s*(?::|%3a)`), onRaw: true},
 	}
 
 	// semPrototypeRules 原型链污染：__proto__ / constructor.prototype 链。
@@ -407,14 +452,94 @@ var (
 		// 在 Chrome/Discord 语境太常见，不收）
 		{re: mustRe(`(do\s+anything\s+now|(dan|jailbreak)\s+mode)[^.;]{0,40}(enabled|activated|on\b)`)},
 	}
+
+	// semJNDIRules JNDI 注入（Log4Shell 等）：${jndi:协议:...} 与嵌套混淆。
+	// 从 expr 拆出单列：Header 也扫本类（UA/Referer 是经典注入面）。
+	semJNDIRules = []semRule{
+		// 标准 JNDI lookup：${jndi:ldap://...} / ${jndi:rmi://...}
+		{re: mustRe(`\$\{jndi:(ldap[s]?|rmi|dns|iiop|corba|http|nds):`)},
+		// ${jndi:${lower:...}} 等嵌套混淆变体
+		{re: mustRe(`\$\{jndi:\s*\$\{`)},
+		// 前缀混淆：${${lower:j}ndi:...} / ${${env:x}ndi:...}
+		{re: mustRe(`\$\{\s*\$\{[^}]{0,60}\}\s*ndi:`)},
+	}
+
+	// semXSLTRules XSLT 注入：xsl 命名空间指令与 XSLT 危险函数。
+	semXSLTRules = []semRule{
+		// xsl 指令标签 + 取值/匹配/包含属性（单纯讨论标签名不判）
+		{re: mustRe(`<xsl:(value-of|copy-of|for-each|apply-templates|variable|param|template|stylesheet)[^>]{0,160}(select|match|href|test)\s*=`)},
+		// XSLT 危险函数调用：document('...') / system-property('...')
+		{re: mustRe(`(document|system-property|element-available|function-available)\s*\(\s*['"]`)},
+		// XSL 命名空间声明（完整样式表入口）
+		{re: mustRe(`xmlns:xsl\s*=\s*["']http://www\.w3\.org/1999/xsl/transform["']`)},
+		// 扩展元素前缀（Java 扩展执行链入口）
+		{re: mustRe(`extension-element-prefixes\s*=`)},
+	}
+
+	// semSSIRules SSI 注入：<!--#exec/#include 等服务端包含指令。
+	// Normalize 会把 `--` 当 SQL 行注释吞掉后续文本，本类全部走原文匹配。
+	semSSIRules = []semRule{
+		{re: mustRe(`<!--\s*#(exec|include|echo|printenv|config|set|if|flastmod|fsize)\b`), onRaw: true},
+		{re: mustRe(`<!--#\s*(cmd|exec)\s+cmd=`), onRaw: true},
+		{re: mustRe(`<!--#include\s+(virtual|file)\s*=`), onRaw: true},
+	}
+
+	// semCSVIRules CSV/公式注入：表格单元格起始的 =cmd| / +cmd| 等 DDE 公式。
+	// 只认公式引导符紧邻危险函数或 DDE 管道，裸 =SUM(...) 表格内容不判。
+	semCSVIRules = []semRule{
+		{re: mustRe(`(^|[=,;|"\s])[=+@]\s*(cmd|msexcel|dde|hyperlink|importxml|importdata|curl|wget|powershell|calc|rundll32)\b`)},
+		{re: mustRe(`[=+@]\s*(cmd|msexcel|dde)\s*\|`)},
+		{re: mustRe(`\|\s*'?\s*/c\s+(calc|powershell|cmd|whoami|notepad|mstsc)`)},
+	}
+
+	// semJWTRules JWT 攻击：alg=none、kid 路径/注入、jku/x5u 外链。
+	// 兼顾原始 JSON 与 base64url 编码段（Normalize 已统一小写）。
+	semJWTRules = []semRule{
+		{re: mustRe(`"alg"\s*:\s*"none"`)},
+		{re: mustRe(`eyjhbgcioijub25lin0`)}, // {"alg":"none"} 的 base64url
+		{re: mustRe(`"kid"\s*:\s*"[^"]{0,80}(\.\./|/etc/|;|\||\bunion\b|\bselect\b)`)},
+		{re: mustRe(`"(jku|x5u)"\s*:\s*"https?://`)},
+	}
+
+	// semShellshkRules Shellshock：Bash 函数定义头 + 命令执行。
+	semShellshkRules = []semRule{
+		{re: mustRe(`\(\)\s*\{\s*:?\s*;\s*\}\s*;`)},
+		{re: mustRe(`\(\)\s*\{\s*:?\s*;\s*\}\s*;\s*(/bin/|/usr/bin/|wget|curl|bash|sh\b|echo|id\b|cat\b)`)},
+		{re: mustRe(`\(\)\s*\{\s*[a-z_]+\s*;\s*\}\s*;`)}, // 命名函数形态
+	}
+
+	// semClassloadRules Spring 类加载操纵（Spring4Shell 等）：
+	// class.module.classLoader 属性链与 getClassLoader 反射链。
+	semClassloadRules = []semRule{
+		{re: mustRe(`class\.module\.classloader|class\.classloader\.(resources|urls|parent)`)},
+		{re: mustRe(`getclass\s*\(\s*\)\s*\.\s*getclassloader\s*\(\s*\)`)},
+		{re: mustRe(`classloader\s*\.\s*(resources|urls)\s*\[`)},
+	}
+
+	// semRFIRules 远程文件包含：文件类参数值直接是外部 URL。
+	// 只认文件/包含语义的参数名（url/redirect 类归 openredirect/ssrf），
+	// 且要求参数名与 = 紧邻，避免正文讨论误报。
+	semRFIRules = []semRule{
+		{re: mustRe(`(file|filename|include|inc|page|template|tpl|lang|language|dir|document|require|load|module|plugin|theme|view|layout)\s*=\s*['"]?https?://`)},
+		{re: mustRe(`(include|require)(_once)?\s*\(\s*['"]https?://`)},
+	}
+
+	// semXQueryRules XQuery 注入：FLWOR 结构、doc()/collection() 取值。
+	// let 要求 := 赋值（避免 JS 的 let $x = 误报）；for 要求 $var in。
+	semXQueryRules = []semRule{
+		{re: mustRe(`\bfor\s+\$[a-z_]\w*\s+in\s+(\$|doc\s*\(|collection\s*\(|input\s*\()`)},
+		{re: mustRe(`\blet\s+\$[a-z_]\w*\s*:=`)},
+		{re: mustRe(`\b(doc|collection|doc-available)\s*\(\s*['"]`)},
+		{re: mustRe(`\bdeclare\s+(namespace|variable|function|option)\s+[a-z_$]`)},
+	}
 )
 
 // semCatDef 类别定义：单一事实来源——规则 ID、中文名、默认分都从这里出。
 type semCatDef struct {
-	cat     string // 类别名（Hit.Category）
-	ruleID  string // 规则 ID（例外规则按此精确豁免）
-	name    string // 中文名（事件展示用）
-	defaultScore int // 默认命中加分（engine.sem.<cat>_score 可覆盖）
+	cat          string // 类别名（Hit.Category）
+	ruleID       string // 规则 ID（例外规则按此精确豁免）
+	name         string // 中文名（事件展示用）
+	defaultScore int    // 默认命中加分（engine.sem.<cat>_score 可覆盖）
 }
 
 // semCatTable 全部语义类别，按"高危在前"排序；Inspect 按此顺序扫描与记录，
@@ -440,31 +565,49 @@ func semCatTable() []semCatDef {
 		{CategoryGraphQLi, RuleIDSemGraphQLi, "GraphQL 攻击", DefaultSemGraphQLiScore},
 		{CategoryOpenRedirect, RuleIDSemOpenRedirect, "开放重定向", DefaultSemOpenRedirectScore},
 		{CategoryPrompt, RuleIDSemPrompt, "LLM 提示注入", DefaultSemPromptScore},
+		{CategoryJNDI, RuleIDSemJNDI, "JNDI 注入", DefaultSemJNDIScore},
+		{CategoryShellshk, RuleIDSemShellshk, "Shellshock", DefaultSemShellshkScore},
+		{CategoryClassload, RuleIDSemClassload, "Spring 类加载操纵", DefaultSemClassloadScore},
+		{CategorySSI, RuleIDSemSSI, "SSI 服务端包含注入", DefaultSemSSIScore},
+		{CategoryXSLT, RuleIDSemXSLT, "XSLT 注入", DefaultSemXSLTScore},
+		{CategoryJWT, RuleIDSemJWT, "JWT 攻击", DefaultSemJWTScore},
+		{CategoryXQuery, RuleIDSemXQuery, "XQuery 注入", DefaultSemXQueryScore},
+		{CategoryCSVI, RuleIDSemCSVI, "CSV 公式注入", DefaultSemCSVIScore},
+		{CategoryRFI, RuleIDSemRFI, "远程文件包含", DefaultSemRFIScore},
+		{CategoryHttpoxy, RuleIDSemHttpoxy, "HTTPoxy 头注入", DefaultSemHttpoxyScore},
 	}
 }
 
 // semRulesByCat 各类别的结构判定式（key 必须与 semCatTable 的 cat 一致）。
 func semRulesByCat() map[string][]semRule {
 	return map[string][]semRule{
-		CategoryCmdi:  semCmdiRules,
-		CategoryRCE:   semRCERules,
-		CategoryXXE:   semXXERules,
-		CategorySSRF:  semSSRFRules,
-		CategorySSTI:  semSSTIRules,
-		CategoryExpr:  semExprRules,
-		CategoryDeser: semDeserRules,
-		CategoryTraver:       semTraverRules,
-		CategoryLFI:          semLFIRules,
-		CategoryNoSQLi:       semNoSQLiRules,
-		CategoryLDAPi:        semLDAPiRules,
-		CategoryXPath:        semXPathRules,
-		CategoryCRLF:         semCRLFRules,
-		CategoryPrototype:    semPrototypeRules,
-		CategoryWebshell:     semWebshellRules,
-		CategoryGraphQLi:     semGraphQLiRules,
-		CategoryPrompt:       semPromptRules,
-		// openredirect / smugg 走 semCheckOpenRedirect / semCheckSmugg 结构化检查，
-		// 不是纯文本正则（分别需要宿主比对与头组合分析），不进本表。
+		CategoryCmdi:      semCmdiRules,
+		CategoryRCE:       semRCERules,
+		CategoryXXE:       semXXERules,
+		CategorySSRF:      semSSRFRules,
+		CategorySSTI:      semSSTIRules,
+		CategoryExpr:      semExprRules,
+		CategoryDeser:     semDeserRules,
+		CategoryTraver:    semTraverRules,
+		CategoryLFI:       semLFIRules,
+		CategoryNoSQLi:    semNoSQLiRules,
+		CategoryLDAPi:     semLDAPiRules,
+		CategoryXPath:     semXPathRules,
+		CategoryCRLF:      semCRLFRules,
+		CategoryPrototype: semPrototypeRules,
+		CategoryWebshell:  semWebshellRules,
+		CategoryGraphQLi:  semGraphQLiRules,
+		CategoryPrompt:    semPromptRules,
+		CategoryJNDI:      semJNDIRules,
+		CategoryShellshk:  semShellshkRules,
+		CategoryClassload: semClassloadRules,
+		CategorySSI:       semSSIRules,
+		CategoryXSLT:      semXSLTRules,
+		CategoryJWT:       semJWTRules,
+		CategoryXQuery:    semXQueryRules,
+		CategoryCSVI:      semCSVIRules,
+		CategoryRFI:       semRFIRules,
+		// openredirect / smugg / httpoxy 走专用结构化检查，不进本表。
 	}
 }
 
@@ -602,14 +745,23 @@ func (e *SemanticEngine) Inspect(in *Input) Result {
 	if ev, ok := semCheckOpenRedirect(in); ok {
 		markHit(CategoryOpenRedirect, "query", ev)
 	}
-	// Header 只扫表达式注入（jndi/SpEL/OGNL）
-	if headerNorm != "" && !cats[CategoryExpr].seen {
-		for _, r := range semExprRules {
-			if m := r.re.FindString(headerNorm); m != "" {
-				markHit(CategoryExpr, "header", m)
-				break
+	// Header 扫描：表达式注入（SpEL/OGNL）、JNDI（Log4Shell 经 UA/Referer）、
+	// Shellshock（UA/Referer/Cookie 经典注入面）；HTTPoxy 走结构化头行判定。
+	if headerNorm != "" {
+		for _, cat := range []string{CategoryExpr, CategoryJNDI, CategoryShellshk} {
+			if cats[cat].seen {
+				continue
+			}
+			for _, r := range rulesByCat[cat] {
+				if m := r.re.FindString(headerNorm); m != "" {
+					markHit(cat, "header", m)
+					break
+				}
 			}
 		}
+	}
+	if ev, ok := semCheckHttpoxy(in); ok {
+		markHit(CategoryHttpoxy, "header", ev)
 	}
 
 	res.ElapsedUS = time.Since(start).Microseconds()
@@ -662,6 +814,19 @@ func semCheckOpenRedirect(in *Input) (string, bool) {
 			continue
 		}
 		return m[0], true
+	}
+	return "", false
+}
+
+// semCheckHttpoxy 判定 HTTPoxy 攻击：请求头里出现 Proxy: 行（CGI 环境下会
+// 变成 HTTP_PROXY 环境变量，劫持服务端出站请求）。只认行首 "proxy:"，
+// 不匹配 Proxy-Authorization / Proxy-Connection 等合法代理头。
+func semCheckHttpoxy(in *Input) (string, bool) {
+	for _, line := range strings.Split(in.Headers, "\n") {
+		l := strings.TrimSpace(strings.ToLower(line))
+		if strings.HasPrefix(l, "proxy:") {
+			return strings.TrimSpace(line), true
+		}
 	}
 	return "", false
 }
