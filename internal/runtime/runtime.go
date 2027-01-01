@@ -118,6 +118,17 @@ const (
 	KeySemWebshellScore     = "engine.sem.webshell_score"     // Webshell 命中加分
 	KeySemGraphQLiScore     = "engine.sem.graphqli_score"     // GraphQL 攻击命中加分
 	KeySemPromptScore       = "engine.sem.prompt_score"       // LLM 提示注入命中加分
+	// v1.7 第三批扩类：XSLT/SSI/CSV 公式/JNDI/JWT/Shellshock/类加载/远程文件包含/XQuery/HTTPoxy。
+	KeySemXSLTScore      = "engine.sem.xslt_score"      // XSLT 注入命中加分
+	KeySemSSIScore       = "engine.sem.ssi_score"       // SSI 服务端包含注入命中加分
+	KeySemCSVIScore      = "engine.sem.csvi_score"      // CSV 公式注入命中加分
+	KeySemJNDIScore      = "engine.sem.jndi_score"      // JNDI 注入命中加分
+	KeySemJWTScore       = "engine.sem.jwt_score"       // JWT 攻击命中加分
+	KeySemShellshkScore  = "engine.sem.shellshk_score"  // Shellshock 命中加分
+	KeySemClassloadScore = "engine.sem.classload_score" // Spring 类加载操纵命中加分
+	KeySemRFIScore       = "engine.sem.rfi_score"       // 远程文件包含命中加分
+	KeySemXQueryScore    = "engine.sem.xquery_score"    // XQuery 注入命中加分
+	KeySemHttpoxyScore   = "engine.sem.httpoxy_score"   // HTTPoxy 头注入命中加分
 
 	// 响应体敏感信息过滤。
 	KeyRespFilterEnabled  = "respfilter.enabled"       // 总开关
@@ -857,6 +868,16 @@ func (r *Runtime) Reload(ctx context.Context) error {
 			detect.CategoryWebshell:     r.settingFromInt(sm, KeySemWebshellScore, detect.DefaultSemWebshellScore),
 			detect.CategoryGraphQLi:     r.settingFromInt(sm, KeySemGraphQLiScore, detect.DefaultSemGraphQLiScore),
 			detect.CategoryPrompt:       r.settingFromInt(sm, KeySemPromptScore, detect.DefaultSemPromptScore),
+			detect.CategoryXSLT:         r.settingFromInt(sm, KeySemXSLTScore, detect.DefaultSemXSLTScore),
+			detect.CategorySSI:          r.settingFromInt(sm, KeySemSSIScore, detect.DefaultSemSSIScore),
+			detect.CategoryCSVI:         r.settingFromInt(sm, KeySemCSVIScore, detect.DefaultSemCSVIScore),
+			detect.CategoryJNDI:         r.settingFromInt(sm, KeySemJNDIScore, detect.DefaultSemJNDIScore),
+			detect.CategoryJWT:          r.settingFromInt(sm, KeySemJWTScore, detect.DefaultSemJWTScore),
+			detect.CategoryShellshk:     r.settingFromInt(sm, KeySemShellshkScore, detect.DefaultSemShellshkScore),
+			detect.CategoryClassload:    r.settingFromInt(sm, KeySemClassloadScore, detect.DefaultSemClassloadScore),
+			detect.CategoryRFI:          r.settingFromInt(sm, KeySemRFIScore, detect.DefaultSemRFIScore),
+			detect.CategoryXQuery:       r.settingFromInt(sm, KeySemXQueryScore, detect.DefaultSemXQueryScore),
+			detect.CategoryHttpoxy:      r.settingFromInt(sm, KeySemHttpoxyScore, detect.DefaultSemHttpoxyScore),
 		},
 	))
 

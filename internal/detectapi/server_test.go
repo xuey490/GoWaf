@@ -111,12 +111,12 @@ func TestDetectSemChannel(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	found := false
 	for _, c := range out.Categories {
-		if c == "expr" {
+		if c == "jndi" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("语义通道应命中 expr: %v", out.Categories)
+		t.Fatalf("语义通道应命中 jndi: %v", out.Categories)
 	}
 }
 

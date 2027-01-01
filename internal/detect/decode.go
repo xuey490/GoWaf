@@ -30,6 +30,7 @@ import (
 	"compress/zlib"
 	"encoding/base64"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -83,6 +84,9 @@ func DecodeVariants(query, body string, cfg DecodeConfig) (qvars, bvars []string
 			bvars = append(bvars, truncateRunes(string(raw), maxBytes))
 		} else {
 			bvars = append(bvars, decodeTextVariants(body, depth, maxBytes)...)
+			// 表单形态 body（k=v&...）：对每个参数值单独解码——
+			// 否则「q=aHR0...=」整段带 key 喂 base64 会被 q= 前缀卡死
+			bvars = append(bvars, decodeQueryVariants(body, depth, maxBytes)...)
 		}
 	}
 	return dedupeVariants(qvars), dedupeVariants(bvars)
@@ -112,28 +116,68 @@ func decodeQueryVariants(query string, depth, maxBytes int) []string {
 }
 
 // decodeTextVariants 对一段文本生成 base64 与 unicode 转义两类变体。
+// 额外路径：值先百分号编码再 base64 的形态（raw 里 %3D/%2F 会让 base64
+// 判定直接失败），先做一层百分号解码再试 base64——真实流量里这是
+// 「b64 系变体成片漏检」的主要根因。
 // 参数 s：原文；depth：base64 层数上限；maxBytes：单变体上限。
-// 返回 []string：解码出的变体（可能为空）。
+// 返回 []string：解码出的变体（可能为空，已去重）。
 func decodeTextVariants(s string, depth, maxBytes int) []string {
 	var out []string
-	// 1) base64：payload 整体编码是最常见的绕过。解出的内容可能还是 URL 编码，
-	//    那一层由引擎内的 Normalize 兜住，这里只负责把 base64 剥掉。
-	if cur, ok := tryBase64(s, maxBytes); ok {
-		out = append(out, cur)
+	seen := map[string]struct{}{}
+	add := func(v string) {
+		if v == "" {
+			return
+		}
+		if _, ok := seen[v]; ok {
+			return
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	tryB64Chain := func(v string) {
+		cur, ok := tryBase64(v, maxBytes)
+		if !ok {
+			return
+		}
+		add(cur)
 		for i := 1; i < depth; i++ {
 			next, ok2 := tryBase64(cur, maxBytes)
 			if !ok2 {
 				break
 			}
-			out = append(out, next)
+			add(next)
 			cur = next
 		}
 	}
+	// 1) base64：payload 整体编码是最常见的绕过。解出的内容可能还是 URL 编码，
+	//    那一层由引擎内的 Normalize 兜住，这里只负责把 base64 剥掉。
+	tryB64Chain(s)
+	// 1.5) 百分号解码后再试 base64（覆盖「URL 编码后才 base64」的嵌套形态）。
+	if dec, changed := percentDecodeOnce(s, maxBytes); changed {
+		tryB64Chain(dec)
+	}
 	// 2) JSON/JS unicode 转义（\u0027）：合法 JSON 写法，原文层面看不见引号。
 	if esc, ok := decodeUnicodeEscapes(s, maxBytes); ok {
-		out = append(out, esc)
+		add(esc)
 	}
 	return out
+}
+
+// percentDecodeOnce 对文本做一层百分号解码（+ 号不转空格，保守处理）。
+// 参数 s：原文；参数 maxBytes：结果上限。
+// 返回 (string, bool)：解码结果与是否确实发生了变化（原文不含 % 时返回原值+false）。
+func percentDecodeOnce(s string, maxBytes int) (string, bool) {
+	if !strings.Contains(s, "%") || len(s) > maxBytes*2 {
+		return s, false
+	}
+	dec, err := url.QueryUnescape(s)
+	if err != nil || dec == s {
+		return s, false
+	}
+	if len(dec) > maxBytes {
+		dec = truncateRunes(dec, maxBytes)
+	}
+	return dec, true
 }
 
 // tryBase64 判断文本是否"像 base64"并尝试解码。
@@ -141,7 +185,9 @@ func decodeTextVariants(s string, depth, maxBytes int) []string {
 // 参数 s：输入文本；maxBytes：解码结果上限。
 // 返回 (string, bool)：解码结果与是否成功；结果必须是通过 UTF-8 合法性检查的文本。
 func tryBase64(s string, maxBytes int) (string, bool) {
-	if len(s) < 16 || len(s)%4 != 0 || len(s) > maxBytes {
+	// 下限 12：覆盖 O3dob2FtaQ==（;whoami）这类短命令 b64；
+	// 短串解出的良性文本（数字 ID 等）不会命中任何攻击结构，仅多一次扫描。
+	if len(s) < 12 || len(s)%4 != 0 || len(s) > maxBytes {
 		return "", false
 	}
 	for _, enc := range []*base64.Encoding{
