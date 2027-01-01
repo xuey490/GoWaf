@@ -46,3 +46,18 @@ go run ./tools/loadgen -mode load -url http://127.0.0.1:18081/ -c 64 -dur 12s -s
 
 检测效果（召回/误报）见 `testdata/bench/report.json`（`go run ./tools/bench` 可复现）；
 本表只关心吞吐与时延，两者口径独立。
+
+## 五、AI 开关场景（事件评估基准，`tools/aibench`）
+
+AI 能力（`internal/ai` / `internal/llm`）**不进入数据面热路径**：数据面只在事件落库回调里做一次
+非阻塞投递（`OfferEvent`），模型调用由独立后台协程异步执行，超时/预算/熔断隔离。
+
+`go run ./tools/aibench -mode mock`（离线启发式基线，2026-12-30）测得评估管道纯 CPU 开销：
+
+| 指标 | 数值 | 说明 |
+|---|---|---|
+| 评估管道开销 | **20.6 µs/事件**（≈ **48,570 事件/秒**，单核） | 提示构建 + 启发式评估 + JSON/Schema 校验；不含网络/模型推理 |
+| 数据面请求路径影响 | **0**（同一 Handler 顺序不变，仅多一次非阻塞入队） | 队列满直接丢弃并计数，不反压请求 |
+| 离线基线质量（mock，非 LLM） | 准确率 88.0% / 恶意召回 76.9% / 新型漏检召回 0% / 良性误判 0% / 对抗鲁棒 100% | 仅作对照基线；真实模型用 `-mode provider` 跑同一 125 条基准集 |
+
+真实模型跑分与成本见 `docs/AI评估基准报告.md` / `docs/ai-bench-report.json`（按 token 与单价折算美元/千事件）。
