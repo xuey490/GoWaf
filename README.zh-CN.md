@@ -165,8 +165,12 @@ Windows 服务模式用 `gowaf svc install|start|stop|uninstall` 实现（单二
 | **Bot 管理** | UA / Path / IP / rDNS 四类策略 + 蜜罐路径（正常用户不会访问，命中即 ban）+ 行为评分（窗口频率 + 可疑 UA）；搜索引擎 Bot 走正向-反向 DNS 双重验证：真 Googlebot 放行且不占限流额度，伪造 UA 按可疑处置；DNS 结果带 TTL 缓存，不在热路径阻塞 |
 | **页面缓存与加速** | 六类规则（后缀 / 精确 / 前缀 / 正则 / 目录 / 匿名访客全站）；LRU + TTL，总容量与单对象上限可配，超限立即转流式透传不读进内存；只缓存匿名 GET/HEAD，`Set-Cookie` / `private` / `no-store` 一律不缓存，SSE / WebSocket 绕过；回源响应先解码（gzip / br / deflate）再按客户端 `Accept-Encoding` 重新压缩，JPEG/PNG 转 WebP——全部纯 Go，`CGO_ENABLED=0` 可编译；控制台可查缓存列表与命中次数 |
 | **站点多上游** | 单站点可配多上游，按健康度与优先级加权随机，连接失败自动切换（仅可重放请求重试，流式上传不换目标）；健康探测周期可配；全部目标不健康时 fail-open 退回全部目标防误判 502；连接池按上游组合复用 |
-| **节点管理与 Agent 上报** | 节点 CRUD 与令牌签发；Agent 免登录上报 `GET /api/agent/config`、`POST /api/agent/heartbeat`（校验 `node.agent_token`），心跳超 `node.heartbeat_ttl` 视为离线 |
-| **IPv6 监听** | 可选 `server.listen_v6` / `server.tls_listen_v6`，与 v4 共用数据面 Handler；**不默认双栈**——各发行版 `v6only` 语义不同，强行绑 `::` 可能让老部署升级后起不来 |
+| **节点管理（Master + Agent）** | 节点 CRUD 与令牌；`GET /api/agent/config` 下发完整快照（sites/settings/rules + `configVersion`，敏感设置过滤）；`POST /api/agent/events` 批量汇聚到 `node_events`；`GET /api/nodes/:id/events` 分页查询；`gowaf agent` 子命令完成心跳 → 快照拉取/应用（本机设置/规则/站点）→ 本地事件增量上报（state 持久化）。见 `docs/节点管理-使用指南.md` |
+| **运行时插件（Lua 沙箱）** | `internal/plugin`：事件落库后异步执行（不进入热路径），沙箱移除 os/io/require/loadfile，超时 50~2000ms；权限 log/ban/http（主机白名单 + 私网拦截 + 不跟随重定向）；`waf.ban/ban_site/unban/http_get/http_post/kv_*/json_escape/log/now`；`/api/plugins*` 管理/测试/日志/重载；内置 5 个示例（`plugins/`）。见 `docs/插件系统-使用指南.md` |
+| **人机验证 v2** | PoW + 环境信号 + **行为信号**（键鼠/触摸/滚动次数与距离；缺失/伪造轨迹/瞬时零交互拒绝，走验证码降级链）；可选 **Turnstile / hCaptcha**（`guard.captcha.provider/site_key/secret_key`，服务端 siteverify，失败回退内置算式验证码） |
+| **IPv6 一键开启 / HTTP/3** | `install.sh ipv6 on|off|status`（配置+防火墙+`[::1]` 自检+失败回滚）与 Windows `install.ps1 ipv6 -Ipv6Action ...`；可选 `server.listen_h3`（UDP，要求 TLS；复用同一数据面 Handler/证书，ALPN h3，自动 `Alt-Svc`，同步绑定与优雅关闭） |
+| **AI 评估基准** | `tools/aibench`：125 条基准集（含规则漏检与提示注入对抗），输出准确率/召回/误判/误封/延迟/token/成本与管道 CPU 开销；报告 `docs/AI评估基准报告.md` |
+| **语义检测通道** | 第四引擎：语义/结构判定 29 类（+ libinjection SQLi/XSS 共 **31 类**），新增 XSLT/SSI/CSV 公式/JNDI/JWT/Shellshock/Spring 类加载/RFI/XQuery/HTTPoxy；`engine.sem.<cat>_score` 可调分 |
 | **威胁情报** | 订阅公共/自建 IP 清单（10 个预设源一键添加），支持自定义 Header/Token 与 JSON 列表（AbuseIPDB、CrowdSec CTI）；命中的 IP 直接拦截并自动写入封禁管理，可在封禁列表统一释放 |
 | **限流与封禁** | 单 IP RPS / 突发 / 每分钟阈值；**每站点独立限流实例**（互不占用全局指标）；自动封禁带连击机制（反复触发 → 加倍 → 永久封禁）；IP 白名单；名单与封禁均支持全局 / 站点作用域 |
 | **告警通知** | 封禁事件按时间窗合并成摘要（同 IP 冷却去重）：邮件（SMTP ssl / starttls / none）+ **Webhook 渠道**——飞书 / 钉钉（均可选签名）/ 企业微信 / 通用 JSON POST（`{title, text, count, events}`），每目标独立落发送记录，控制台可逐渠道配置并测试发送 |
@@ -954,8 +958,8 @@ gowaf/
 ## 已知降级
 
 - **IIS 真实 IP**：IIS 无 `mod_remoteip` 等价物，后端应用看到的客户端 IP 是 `127.0.0.1`。WAF 在边缘看到真实 IP，限流/封禁不受影响。
-- **QUIC / HTTP3**：WAF 不接 UDP 443；doctor 会提示，不做自动改写。
-- **IPv6 需手动开启**：v1.3.0 起支持 `server.listen_v6` / `server.tls_listen_v6`，但安装脚本仍会把引擎的 v6 listen 注释掉、也不会自动绑 `::`——各发行版 `v6only` 语义不同，静默双栈可能让原本正常的机器起不来。未配置 v6 监听前，IPv6 流量仍直连源站。
+- **QUIC / HTTP3**：可选 `server.listen_h3`（UDP，要求 `tls.enabled`）；JA4 指纹不覆盖 QUIC 连接（无 TCP 握手）。
+- **IPv6 需手动开启**：`install.sh ipv6 on`（Windows `install.ps1 ipv6 -Ipv6Action on`）一键写 `listen_v6`/`tls_listen_v6`、放行防火墙、`[::1]` 自检并失败自动回滚；仍不默认双栈（各发行版 `v6only` 语义不同）。
 - **页面缓存是单进程内存态**：多节点之间不共享，重启后不清数据但缓存全空（需要重新预热）；大文件（视频、安装包）建议不缓存，靠单对象上限兜住。
 - **Bot 的 rDNS 验证依赖可用的反向解析**：如果服务器所在网络的 DNS 对任何 IP 都返回 NXDOMAIN，所有爬虫都会被判成伪造——控制台会显示上次错误；`bot.verify_rdns` 关闭时只对显式策略生效。
 - **威胁情报依赖出网与 DNS**：同步时要能访问清单 URL；DNS 或出网故障时同步失败，会保留上一次快照（不会把防护清零），失败原因写在情报源列表的「上次错误」里。

@@ -76,8 +76,10 @@ The data plane is engine-agnostic; all panel/engine differences live in the depl
 | **IP geolocation** | Offline ip2region-derived database (216k IPv4 ranges, 1.3 MB embedded) — country/region/city in event lists, details and alert emails, no network calls |
 | **Cloudflare aware** | Cloudflare's origin IP ranges loaded into `trusted_proxies`, so limiting/banning/logging use the real visitor IP (`cloudflare on` refreshes the official list) |
 | **Scheduled tasks** | Periodic event cleanup by retention days, rule snapshot backups to `data/backups/`, manual trigger |
-| **Node management** | Node CRUD with token issuing; agent endpoints `GET /api/agent/config` and `POST /api/agent/heartbeat` (validated against `node.agent_token`), a node whose heartbeat exceeds `node.heartbeat_ttl` is shown offline |
-| **IPv6 listeners** | Optional `server.listen_v6` / `server.tls_listen_v6` sharing the same data-plane handler; not dual-stack by default — some distros differ on `v6only`, so binding `::` unasked could break an existing v4 deployment. IPv6 ports are included in the self-loop guard |
+| **Node management** | Node CRUD + token; full config snapshot (`sites`/`settings`/`rules` + `configVersion`), heartbeat, batch event ingest (`POST /api/agent/events`, ≤1000/batch) into `node_events`, per-node event pagination (`GET /api/nodes/:id/events`); **`gowaf agent`** subcommand does heartbeat → snapshot pull/apply (settings/rules/sites via local admin API) → incremental event shipping with persisted state. Docs: `docs/节点管理-使用指南.md` |
+| **Runtime plugins (Lua sandbox)** | `internal/plugin`: restricted Lua scripts run asynchronously **after** events are stored (never on the hot path); sandbox removes os/io/require/loadfile, per-plugin timeout 50–2000 ms; permissions `log`/`ban`/`http` (host allowlist + private-IP block + no redirects); APIs `waf.ban/ban_site/unban/http_get/http_post/kv_*/json_escape/log/now`; `/api/plugins*` CRUD/test/logs/reload; 5 bundled examples in `plugins/` (auto-ban-scanner, brute-force, geo-block, notify-webhook, rate-anomaly). Docs: `docs/插件系统-使用指南.md` |
+| **Human check v2** | PoW + env signals + **behaviour signals** (pointer/keyboard/touch/scroll counts & distance; rejects missing/forged traces and instant zero-interaction solves, falls back to captcha chain); optional **Turnstile / hCaptcha** (`guard.captcha.provider/site_key/secret_key`, server-side siteverify, fallback to built-in arithmetic captcha on failure) |
+| **IPv6 & HTTP/3** | One-command IPv6: `install.sh ipv6 on|off|status` / `install.ps1 ipv6 -Ipv6Action ...` (edits `listen_v6`/`tls_listen_v6`, firewall, `[::1]` self-check, auto-rollback); optional **HTTP/3 (QUIC)** via `server.listen_h3` (UDP, requires TLS; same data-plane handler & certs, ALPN `h3`, automatic `Alt-Svc`, sync UDP bind + graceful close) |
 | **Console** | Vue 3 SPA with 17 modules, JWT + CSRF + login lockout + permission-bit checks on writes (`policy:write` / `bot:write` / `cache:write` / `node:write` …) |
 | **Self-healing ops** | Port-drift repair every 60 s after a panel saves a site, read-only `doctor` health check, logrotate |
 | **Safety rails** | Upstream pointing back at the WAF itself is refused, console bound to loopback by default, startup fails on invalid config, intel matching skips loopback/private ranges |
@@ -401,11 +403,11 @@ Console source is gitignored; the committed bundle makes `go build` self-suffici
 
 - **IIS real IP**: no `mod_remoteip` equivalent, so the backend app sees `127.0.0.1`. Limiting,
   banning and logging still use the real IP observed at the edge.
-- **QUIC / HTTP3**: UDP 443 is not handled; `doctor` reports it.
-- **IPv6 is opt-in**: v1.3.0 added `server.listen_v6` / `server.tls_listen_v6`, but the
-  installer still comments v6 listeners out on the engine and never binds `::` by itself —
-  some distros differ on `v6only`, so silently going dual-stack could break a working box.
-  Until you configure the v6 listeners, IPv6 traffic reaches the origin directly.
+- **QUIC / HTTP3**: opt-in via `server.listen_h3` (UDP, requires TLS); JA4 fingerprinting
+  does not cover QUIC connections (no TCP handshake).
+- **IPv6 is opt-in**: `install.sh ipv6 on` (or `install.ps1 ipv6 -Ipv6Action on`) enables
+  `server.listen_v6` / `server.tls_listen_v6`, firewall rules and a `[::1]` self-check with
+  rollback; still not dual-stack by default (distros differ on `v6only`).
 - **Page cache is per-process and in memory**: no shared store between nodes and no warm-up
   after a restart. Size it with `cache.settings`, or leave big media uncached.
 - **Bot rDNS verification needs working reverse DNS**: behind a resolver that answers
@@ -413,7 +415,6 @@ Console source is gitignored; the committed bundle makes `go build` self-suffici
   the engine treats unverified bots as suspicious only when `bot.verify_rdns` is on.
 - **CRS costs CPU**: embedded CRS is on by default (`block`, paranoia 1). On small boxes switch
   `engine.crs.mode` to `log` or disable it.
-- **Alerts are email-only**: Feishu / SMS / WeChat entries are placeholders.
 - **No port-drift timer on Windows**: re-run `install.ps1 install` after a panel rewrites a port.
 
 ## Documentation

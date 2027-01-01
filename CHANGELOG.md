@@ -6,6 +6,130 @@
 
 ## [Unreleased]
 
+### 新增（v1.7 竞争力批次：语义扩类 / 插件 / 节点 / 网关成套 / AI 基准 / 人机验证 / IPv6+H3）
+
+- **语义通道扩类 21→31 类**：新增 XSLT、SSI、CSV 公式、JNDI（从 expr 拆出单列，Header 也扫）、
+  JWT、Shellshock、Spring 类加载、远程文件包含、XQuery、HTTPoxy 共 10 类结构判定；全部可经
+  `engine.sem.<cat>_score` 调分（0=禁用），接入例外规则与设置白名单；JNDI 拆分后 expr 专注
+  SpEL/OGNL/EL。样本库同步扩充至 549 种子 / 13,197 攻击样本 + 9,970 良性；自建基线召回
+  **95.22%**、误报 **0.020%**（`testdata/bench/report.json`）。种子改为 base64 编码存储于
+  `tools/bench/seeds_data.go`，避免杀毒软件误隔离测试 payload。
+- **外部第二基线可用**：修复 `tools/bench/ftw.go` 支持 CRS v4 回归测试格式（`stages[].input/output`、
+  `log.expect_ids/no_expect_ids`）与 `log_contains` 正则漏 `\d` 缺陷；转换产出 `meta.jsonl`，
+  bench 新增规则级指标（ruleRecall / noExpectTriggered）与 `-paranoia 1~4` 参数。
+  CRS 官方回归集（攻击 3,981 / 禁止规则样本 951）：PL1 WAF 检出 69.66% / 规则命中 52.42% /
+  禁止规则触发 12 条；PL2 87.26%/79.73%；PL3 95.23%/92.46%；PL4 95.60%/92.99%。报告见
+  `docs/语义扩类与外部基线报告.md`。
+- **运行时插件系统（受限 Lua 沙箱）**：新增 `internal/plugin`（gopher-lua v1.1.2）+ 迁移 `014_plugins.sql`
+  + `/api/plugins*` 管理接口；事件落库后异步执行（非阻塞队列 1024，满即丢并计数），沙箱移除
+  os/io/require/loadfile 等，超时 50~2000ms 可配；权限模型 log/ban/http（http 需主机白名单 +
+  私网/回环/保留段拦截 + 不跟随重定向）；提供 `waf.ban/ban_site/unban/http_get/http_post/
+  kv_get/kv_set/kv_incr/kv_del/json_escape/log/now`；每插件运行/错误/封禁统计、最近 500 条日志、
+  Prometheus 指标。官方示例 5 个（`plugins/`：auto-ban-scanner / brute-force / geo-block /
+  notify-webhook / rate-anomaly，首次启动写入为禁用态）。文档 `docs/插件系统-使用指南.md`。
+- **节点管理补全**：迁移 `015_nodes.sql`（nodes 增加 config_version/event_count/last_event_at，
+  新增 `node_events` 表）；`GET /api/agent/config` 返回完整快照（sites/settings/rules + configVersion，
+  敏感设置过滤）；新增 `POST /api/agent/events` 批量上报（≤1000/批）与 `GET /api/nodes/:id/events`
+  分页查询；新增 `gowaf agent` 子命令（心跳 / 快照落盘 / 可选本机应用 settings+rules+sites /
+  本地事件库增量上报 + state 持久化）；`internal/nodeagent` 集成测试覆盖全链路。文档
+  `docs/节点管理-使用指南.md`。
+- **网关插件成套发行包**：`deploy/integrations/` 下补齐 nginx、openresty、kong（DB-less
+  pre-function）、traefik（forwardAuth）、ingress-nginx（auth-url+auth-snippet）可运行 demo
+  （Dockerfile / compose / manifests / README）与共用 `gowaf-detect.yaml`、`verify.sh` 校验脚本。
+- **AI 评估基准与成本数据**：新增 `tools/aibench`（125 条基准集：常规恶意/规则漏检/可疑/良性/
+  提示注入对抗；指标：准确率、恶意召回、新型召回、良性误判/误封、对抗鲁棒、JSON/Schema 合法、
+  证据完整、延迟 p50/p95、token 与成本美元/千事件、评估管道 CPU 开销）；`internal/ai` 导出
+  `TriageSystemPrompt/AssessmentSchemaJSON` 保证与线上同提示词；报告 `docs/AI评估基准报告.md`
+  / `docs/ai-bench-report.json`；`docs/benchmarks.md` 新增 AI 开关场景（管道 20.6µs/事件 ≈4.86 万/秒）。
+- **人机验证行为信号 + 第三方验证码**：挑战页 JS 采集键鼠/触摸/滚动交互与距离（bm/bd/bk/bc/bs），
+  `guard.CheckBehaviorSignal` 校验合理性（缺失/伪造轨迹/瞬时零交互拒绝，失败走验证码降级链）；
+  设置项 `guard.challenge.behavior`。可选 Turnstile/hCaptcha：`guard.captcha.provider/site_key/
+  secret_key`，服务端 siteverify 校验（5s 超时、IP 绑定令牌、失败回退内置算式验证码），
+  密钥回显掩码。文档 `docs/人机验证-行为信号与第三方验证码.md`。
+- **控制台插件管理页 + 菜单**：前端新增「插件管理」路由/页面（`Frontend/src/views/waf/plugins`、
+  `api/waf/plugins.ts`）：列表（权限/启停/运行封禁错误统计/最近错误）、新增/编辑（Lua 脚本编辑、
+  权限多选、http 主机白名单、超时）、试跑、日志抽屉、重载；i18n 中英文补齐；重新构建并同步
+  `internal/web/dist`。菜单为前端静态路由（`router/modules/waf.ts`），非数据库表。
+- **页面模板默认范例（迁移 016）**：新增 `016_page_templates.sql`，为 `page.challenge_html` /
+  `page.captcha_html` / `page.waiting_html` / `page.error502_html` 写入内置示例模板（均 ≤4096 字节，
+  含挑战页 `id="tip"`、验证码页 `id="waf-captcha-core"` 与 `{{core}}` 挂载点）；仅当设置为空/不存在时
+  写入，不覆盖管理员自定义模板；新装与升级均自动生效。
+- **IPv6 一键开启 + HTTP/3 可选支持**：`install.sh ipv6 on|off|status` 与
+  `install.ps1 ipv6 -Ipv6Action on|off|status`（写 listen_v6/tls_listen_v6、防火墙放行、
+  `[::1]` 回环自检、失败自动回滚）；配置新增 `server.listen_h3`（UDP，要求 tls.enabled），
+  基于 quic-go http3 复用同一数据面 Handler 与证书（ALPN h3），HTTPS 响应自动 Alt-Svc 通告，
+  启动同步绑定 UDP、优雅关闭；`TestHTTP3ServerRoundTrip` 覆盖真实 QUIC 往返。文档
+  `docs/IPv6与HTTP3-使用指南.md`。
+
+### 新增（AI 批次：大模型接入 + AI 安全助手）
+
+- **多厂商模型接入**：新增 `internal/llm`（基于 goai v0.11.0 引擎），OpenAI Chat
+  Completions / OpenAI Responses / Anthropic Messages 三协议，14 类厂商目录
+  （OpenAI/Gemini/Claude/Meta/Grok/GLM/DeepSeek/豆包/千问/Kimi/MiniMax/Ollama/
+  vLLM/自定义）；API Key AES-256-GCM 加密落库（AAD 绑行），前端只见掩码；
+  出站 SSRF 守卫（私网/元数据拦截 + 代理 + 不跟随重定向）、每服务商熔断器、
+  用量按天落库（`ai_usage_daily`）与 `/api/ai/usage` 查询。
+- **AI 安全助手**：新增 `internal/ai` + `internal/waftools`（21 个工具注册表，
+  风险四级），助手对话走 goai 工具循环（SSE 流式 + 失败回退），工具执行经
+  「自主等级（低/中/高/上帝）× 风险分级」门禁（critical 恒拦截），全程审计
+  （`ai_tool_calls`，含被拒调用）；密钥/令牌出站脱敏；日 token 预算。
+- **入侵事件评估**：事件特征 + 同 IP 行为序列 + 24h 画像 → 强制 JSON Schema
+  结构化结论（verdict/置信度/证据/建议），10 分钟去重；事件页「AI 评估」
+  抽屉卡、标记误报进入反馈集（24h 硬排除）、按建议人工封禁。
+- **规则优化闭环**：评估驱动的规则建议（RE2/keywords/良性样本误伤校验）+
+  规则体检（零命中停用、高噪降分）→ 待审批 → 观察模式（mode=log）→
+  观察期自动晋级/回滚；建议 diff 查看。
+- **自动接管封禁**：数据面旁路异常候选（扫描器/暴力试探/灰区/仅语义/新型
+  载荷五信号，非阻塞队列满即丢）→ 限速 AI 研判 → 策略门禁（置信度阈值、
+  类别白名单、硬排除五项、日/小时预算）→ `source=ai` 封禁，kill switch
+  一键释放；封禁页来源筛选支持 AI。
+- **stdio MCP 扩容**：`gowaf mcp` 工具清单扩至 16 个（新增规则例外/站点/评估/
+  评估列表/建议列表直通），与进程内工具同名同语义；`ai_rule_analyze`、
+  `ai_rule_propose` 等供助手调用。
+- **控制台**：新增「模型服务 / AI 助手 / 优化建议」三个页面与 `/api/ai/*`
+  33 个接口（权限 ai:manage / ai:operate / rule:write / ip:ban 分层）；
+  新增迁移 `013_ai.sql`（8 表）；使用指南见 `docs/大模型接入-使用指南.md`。
+
+### 新增（运维批次：检测力/数据面/可用性/运营化）
+
+- **检测质量闭环**：`make bench` 全量样本库跑分 + 门禁卡点（召回 <80% 或误报
+  >0.1% 即失败），CI 新增 bench 回归步骤与 lint/govulncheck/外部样本 job；
+  多层解码补「百分号解码后再试 base64」路径（b64 系变体成片漏检的根因），
+  语义引擎 crlf 规则族硬化（大小写/双层编码/实体/unicode/编码冒号），
+  Normalize 修复未闭合 `/*` 吞噬其后文本的问题（XPath 形态成片漏检的根因），
+  xpati 补 5 条结构判定式；base64 下限 16→12 覆盖短命令编码。
+  全量基准：召回 86.39% → **93.89%**（crlf 54.2%→71.1%、xpati 54.4%→91.1%、
+  cmdi 90.2%→95.8%、xss/排除静态后多项 95%+），
+  误报稳定 0.020%；CRS 官方回归集可经 `scripts/fetch-external-samples.sh`
+  转换为外部第二基线（`tools/bench -ftw-src`）。
+- **ACME 证书自动续期**：签发时写 `data/acme/issued.json` 标记，
+  12 小时周期任务对「标记内 + 阈值内到期」证书复用签发链路重签
+  （HTTP-01 自动应答），结果经告警渠道通知；泛域名/无标记归入待办清单。
+- **SQLite 主库备份**：新任务 `backup_db`（VACUUM INTO 一致性快照，
+  滚动保留），控制台可列表/立即备份/下载/删除（文件名白名单防穿越）。
+- **JA4 指纹运营闭环**：新表 ja4_rules 支持按指纹 block/allow/observe 三态处置，
+  控制台策略页 + 事件页「按指纹封禁」一键入口；执行侧 allow 豁免拦截与
+  人机校验软门禁，observe 只记事件。
+- **远程规则包订阅**：rulepacks 订阅源（http/https + SHA-256 校验），
+  seclang/yaml 两种格式幂等导入，定时任务 `sync_rulepacks` + 控制台
+  「立即同步」；新 CVE 规则不发版即可推送。
+- **页面模板换肤**：挑战页/验证码页/等候室页/上游 502 页全局自定义 HTML
+  （固定功能性脚本强制内嵌不可覆盖，坏模板 fail-open 回内置），
+  与站点级拦截页共用占位符。
+- **连接级守卫**：数据面 `read_timeout`（默认 60s）防慢连接占满、
+  `max_inflight` 全局在途上限（超限 503+Retry-After）、上游响应头超时
+  （默认 60s）+ 转发失败被动熔断（30 秒窗口跳过坏目标）。
+- **上游现代化**：`site_upstreams` 支持 probe_path/probe_codes 健康探测自定义
+  与 http2=1 回源（gRPC/h2c 后端；WS 升级仍走 h1）；mTLS 客户端证书校验
+  （tls.client_auth/client_ca_dir）。
+- **可观测性**：Prometheus 新增 `waf_cache_hits_total`/`waf_cache_misses_total`/
+  `waf_cache_evictions_total`/`waf_cache_entries`；OpenAPI 补齐至 30+ 路径
+  （ja4/backups/audit/rulepacks/cache/bots/policies/nodes/certs/tasks/notify），
+  `/api/v1` 别名组同步扩充。
+- **权限修正**：`GET /api/audit` 补挂 audit:read 权限位（此前 viewer 也可读），
+  审计日志支持 CSV 导出（≤10 万行）。
+- **仓库卫生**：清理 scripts/bench 运行残留（.db/-wal/-exe~），.gitignore 增补。
+
 ### 变更
 
 - **控制台列表体验**：攻击事件「路径」列改为完整 URL（站点/Host + 路径 + 查询串）；
