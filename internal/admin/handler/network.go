@@ -387,6 +387,7 @@ func (s *Server) BanList(c *gin.Context) {
 	current, size := pageParams(c)
 	active := c.DefaultQuery("active", "1") == "1" // 默认只查生效中（未释放且未过期）的记录
 	site := strings.TrimSpace(c.Query("site"))
+	source := strings.TrimSpace(c.Query("source")) // auto/manual/rule_ban/intel/ai
 
 	q := s.Store.Gorm().Model(&model.Ban{})
 	if active {
@@ -395,6 +396,9 @@ func (s *Server) BanList(c *gin.Context) {
 	}
 	if site != "" {
 		q = q.Where("site = ?", site)
+	}
+	if source != "" {
+		q = q.Where("source = ?", source)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

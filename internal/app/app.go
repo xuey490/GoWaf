@@ -26,6 +26,7 @@ import (
 	"gowaf/internal/admin/auth"
 	"gowaf/internal/admin/handler"
 	"gowaf/internal/admin/middleware"
+	"gowaf/internal/ai"
 	"gowaf/internal/config"
 	"gowaf/internal/detectapi"
 	"gowaf/internal/edge"
@@ -51,6 +52,7 @@ type App struct {
 	events  *store.EventWriter       // 拦截事件异步落盘器：带缓冲 channel，后台批量写库
 	handler *handler.Server          // 管理后台业务处理器：含 SSE 实时推送
 	tasks   *tasks.Runner            // 计划任务中心：备份、事件清理等定时任务
+	aiSvc   *ai.Service              // AI 安全助手：评估/建议/异常候选后台协程
 
 	httpSrv    *http.Server // 数据面 HTTP 服务（明文）
 	httpsSrv   *http.Server // 数据面 HTTPS 服务：未启用 TLS 时为 nil
@@ -107,6 +109,12 @@ func New(cfg *config.Config, version string) (*App, error) {
 	// 拦截事件异步落盘：缓冲 8192 条，每满 200 条或每隔 1 秒批量写入
 	rt.Events = st.NewEventWriter(8192, 200, time.Second)
 
+	// AI 安全助手（internal/ai）：主密钥不可用时返回降级实例，接口层给出未就绪提示
+	aiSvc := ai.New(ai.Deps{Cfg: cfg, Store: st, RT: rt})
+
+	rt.OnEventRecorded = func(ev model.Event) {
+		aiSvc.OfferEvent(ev)
+	}
 	// 计划任务中心：内置任务种子 + 调度循环在 Start 里启动
 	taskRunner := tasks.New(st, filepath.Join(cfg.BaseDir(), "backups"))
 	if err := taskRunner.EnsureSeeded(); err != nil {
@@ -140,6 +148,7 @@ func New(cfg *config.Config, version string) (*App, error) {
 		Version:      version,
 		Reload:       rt.Reload,
 		Tasks:        taskRunner,
+		AIFS:         aiSvc,
 	})
 
 	// 拦截事件 → SSE 广播
@@ -161,6 +170,7 @@ func New(cfg *config.Config, version string) (*App, error) {
 		events:  rt.Events,
 		handler: h,
 		tasks:   taskRunner,
+		aiSvc:   aiSvc,
 		stopCh:  make(chan struct{}),
 	}
 
@@ -421,6 +431,7 @@ func (a *App) Start() error {
 	go a.maintenance()
 	go a.streamLoop()
 	go a.tasks.Loop()
+	a.aiSvc.Start() // AI 异常候选消费与观察期审查协程
 	go a.intelLoop()
 	go a.ruleHitsLoop()
 	go a.upstreamHealthLoop()
@@ -650,6 +661,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 	// 先广播停机信号：maintenance/streamLoop/intelLoop/ruleHitsLoop 等后台循环随之退出
 	a.stopOnce.Do(func() { close(a.stopCh) })
 	a.tasks.Stop()
+	a.aiSvc.Stop() // 等 AI 后台协程退出后再关库
 	// 通知器先停：它持有独立的发送协程，关库前必须收干净
 	if a.rt.Notify != nil {
 		a.rt.Notify.Stop()

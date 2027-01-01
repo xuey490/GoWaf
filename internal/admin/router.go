@@ -260,9 +260,56 @@ func NewRouter(o Options) *gin.Engine {
 				w.POST("/settings/reload", middleware.RequirePerm(o.Store, "settings:write"), h.SettingsReload)
 				w.POST("/settings/rollback", middleware.RequirePerm(o.Store, "settings:write"), h.SettingsRollback)
 
-				authed.GET("/tasks", h.TasksList)
+				// AI 助手读取接口（登录即可；写操作在下方 w 组按 ai:manage/ai:operate 细分）
+			authed.GET("/ai/vendors", h.AiVendors)
+			authed.GET("/ai/providers", h.AiProviderList)
+			authed.GET("/ai/models", h.AiModelList)
+			authed.GET("/ai/settings", h.AiSettingsGet)
+			authed.GET("/ai/auto-block/config", h.AiAutoBlockGet)
+			authed.GET("/ai/conversations", h.AiConversationList)
+			authed.GET("/ai/conversations/:id/messages", h.AiConversationMessages)
+			authed.GET("/ai/assessments", h.AiAssessmentList)
+			authed.GET("/ai/proposals", h.AiProposalList)
+			authed.GET("/ai/tool-calls", middleware.RequirePerm(o.Store, "audit:read"), h.AiToolCallList)
+			authed.GET("/ai/usage", h.AiUsage)
+
+			authed.GET("/tasks", h.TasksList)
 				w.PUT("/tasks/:name", middleware.RequirePerm(o.Store, "settings:write"), h.TaskUpdate)
 				w.POST("/tasks/:name/run", middleware.RequirePerm(o.Store, "settings:write"), h.TaskRun)
+
+				// ===== AI 助手写接口 =====
+
+				// 服务商与模型（ai:manage）
+				w.POST("/ai/providers", middleware.RequirePerm(o.Store, "ai:manage"), h.AiProviderCreate)
+				w.PUT("/ai/providers/:id", middleware.RequirePerm(o.Store, "ai:manage"), h.AiProviderUpdate)
+				w.PATCH("/ai/providers/:id/toggle", middleware.RequirePerm(o.Store, "ai:manage"), h.AiProviderToggle)
+				w.DELETE("/ai/providers/:id", middleware.RequirePerm(o.Store, "ai:manage"), h.AiProviderDelete)
+				w.POST("/ai/providers/:id/test", middleware.RequirePerm(o.Store, "ai:manage"), h.AiProviderTest)
+				w.POST("/ai/providers/:id/models/refresh", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelRefresh)
+				w.POST("/ai/models", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelCreate)
+				w.PUT("/ai/models/:id", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelUpdate)
+				w.PATCH("/ai/models/:id/toggle", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelToggle)
+				w.PUT("/ai/models/:id/default", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelDefault)
+				w.POST("/ai/models/:id/test", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelTest)
+				w.DELETE("/ai/models/:id", middleware.RequirePerm(o.Store, "ai:manage"), h.AiModelDelete)
+
+				// 助手行为设置与自动接管（ai:manage）
+				w.PUT("/ai/settings", middleware.RequirePerm(o.Store, "ai:manage"), h.AiSettingsUpdate)
+				w.PUT("/ai/auto-block/config", middleware.RequirePerm(o.Store, "ai:manage"), h.AiAutoBlockUpdate)
+
+				// 对话 / 评估 / 历史（ai:operate）
+				w.POST("/ai/chat", middleware.RequirePerm(o.Store, "ai:operate"), h.AiChat)
+				w.DELETE("/ai/conversations", middleware.RequirePerm(o.Store, "ai:operate"), h.AiConversationClear)
+				w.DELETE("/ai/conversations/:id", middleware.RequirePerm(o.Store, "ai:operate"), h.AiConversationDelete)
+				w.POST("/ai/assess", middleware.RequirePerm(o.Store, "ai:operate"), h.AiAssess)
+				w.POST("/ai/ruleopt/analyze", middleware.RequirePerm(o.Store, "ai:operate"), h.AiRuleOptAnalyze)
+				w.POST("/ai/assessments/:id/dismiss", middleware.RequirePerm(o.Store, "ai:operate"), h.AiAssessmentDismiss)
+
+				// 评估应用封禁走既有 ip:ban 权限（人工确认路径）
+				w.POST("/ai/assessments/:id/apply", middleware.RequirePerm(o.Store, "ip:ban"), h.AiAssessmentApply)
+
+				// 规则建议审批（rule:write）：动作经路径参数传入，handler 读 :action
+				w.POST("/ai/proposals/:id/:action", middleware.RequirePerm(o.Store, "rule:write"), h.AiProposalAction)
 
 				// JA4 指纹运营规则（写=policy:write）
 				w.POST("/ja4/rules", middleware.RequirePerm(o.Store, "policy:write"), h.Ja4RuleCreate)

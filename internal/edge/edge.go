@@ -1475,6 +1475,29 @@ func (h *Handler) recordEvent(route *proxy.Route, ip netip.Addr, reqID string, s
 			LatencyUS:  latencyUS,
 		})
 	}
+
+	// AI 异常候选探测（internal/ai）：全部落库事件都投递（含 pass），
+	// 探测层关闭时 app 注入的是空操作；本回调只做一次非阻塞投递。
+	if h.rt.OnEventRecorded != nil {
+		h.rt.OnEventRecorded(model.Event{
+			TS:         start.UnixMilli(),
+			Site:       route.SiteName,
+			ClientIP:   ip.String(),
+			Country:    h.countryOf(ip),
+			Method:     r.Method,
+			Host:       r.Host,
+			Path:       truncate(r.URL.Path, maxFieldLog),
+			Query:      truncate(r.URL.RawQuery, maxFieldLog),
+			Status:     status,
+			Action:     action,
+			Score:      score,
+			Categories: categories,
+			RuleIDs:    ruleIDs,
+			UA:         truncate(r.UserAgent(), 256),
+			ReqID:      reqID,
+			LatencyUS:  latencyUS,
+		})
+	}
 }
 
 // shouldRecord 判断一条请求要不要落成事件。

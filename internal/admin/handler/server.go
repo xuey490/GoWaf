@@ -13,6 +13,7 @@ import (
 	"gowaf/internal/admin/auth"
 	"gowaf/internal/admin/middleware"
 	"gowaf/internal/admin/response"
+	"gowaf/internal/ai"
 	"gowaf/internal/config"
 	"gowaf/internal/runtime"
 	"gowaf/internal/store"
@@ -108,6 +109,8 @@ type Deps struct {
 	BackupDir string
 	// Tasks 计划任务运行器，由 app 注入
 	Tasks *tasks.Runner // 计划任务调度运行器
+	// AIFS AI 安全助手服务：nil 表示未装配（AI 相关接口返回未就绪）。
+	AIFS *ai.Service
 }
 
 // Server 承载所有 HTTP 处理器，内嵌 Deps 获得全部依赖。
