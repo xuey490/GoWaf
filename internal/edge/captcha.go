@@ -12,6 +12,7 @@ import (
 
 	"gowaf/internal/guard"
 	"gowaf/internal/metrics"
+	"gowaf/internal/runtime"
 	"gowaf/internal/proxy"
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
@@ -65,34 +66,7 @@ func (h *Handler) serveCaptchaPage(w http.ResponseWriter, r *http.Request, ip ne
 	// 状态码固定 200：本页面既是独立挑战页，也可能是 issuePass 在 fetch 中
 	// 返回的降级内容（403 会触发挑战页 JS 的 reload 循环，永远看不到表单）。
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>安全验证</title>
-<style>
-body{font-family:-apple-system,"PingFang SC",sans-serif;background:#F6F8FB;color:#334155;
-display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
-.box{background:#fff;border:1px solid #E5E9F2;border-radius:12px;padding:40px 48px;text-align:center;
-max-width:420px;box-shadow:0 4px 24px rgba(15,23,42,.06)}
-h1{font-size:18px;margin:0 0 14px}
-img{border-radius:6px;margin-bottom:14px}
-input{font-size:18px;width:120px;text-align:center;padding:6px;border:1px solid #CBD5E1;border-radius:6px}
-button{font-size:15px;padding:7px 22px;margin-left:10px;border:0;border-radius:6px;
-background:#2563EB;color:#fff;cursor:pointer}
-.err{color:#DC2626;font-size:13px;min-height:18px;margin-bottom:10px}
-p{color:#64748B;font-size:13px;margin:12px 0 0}
-</style></head><body><div class="box">
-<h1>请完成安全验证</h1>
-<div class="err">`+html.EscapeString(errText)+`</div>
-<img src="data:image/svg+xml;base64,`+svgB64+`" alt="验证码">
-<form method="GET" action="`+captchaPathPrefix+`/verify">
-<input type="hidden" name="t" value="`+html.EscapeString(token)+`">
-<input type="hidden" name="to" value="`+html.EscapeString(to)+`">
-<input name="a" autocomplete="off" inputmode="numeric" placeholder="答案" required>
-<button type="submit">提交</button>
-</form>
-<p>请输入图片中算式的计算结果。</p>
-</div></body></html>`)
+	_, _ = io.WriteString(w, h.captchaPage(w, r, svgB64, token, to, errText))
 }
 
 // verifyCaptcha 校验提交的答案：通过签发通行证跳回目标；答错计数，
@@ -159,7 +133,86 @@ func (h *Handler) serveWaitPage(w http.ResponseWriter, r *http.Request, route *p
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Retry-After", strconv.Itoa(interval))
 	w.WriteHeader(http.StatusTooManyRequests)
-	_, _ = io.WriteString(w, `<!DOCTYPE html>
+	_, _ = io.WriteString(w, h.waitingPage(w, r, route, interval))
+}
+
+
+// captchaShellHTML 验证码页内置外壳：标题/说明/样式与错误提示槽（{{reason}}）。
+// {{core}} 处在组装时替换为固定表单段。整段外壳可被 page.captcha_html
+// 自定义模板替换（见 captchaPage）。
+const captchaShellHTML = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>安全验证</title>
+<style>
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#F6F8FB;color:#334155;
+display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+.box{background:#fff;border:1px solid #E5E9F2;border-radius:12px;padding:40px 48px;text-align:center;
+max-width:420px;box-shadow:0 4px 24px rgba(15,23,42,.06)}
+h1{font-size:18px;margin:0 0 14px}
+img{border-radius:6px;margin-bottom:14px}
+input{font-size:18px;width:120px;text-align:center;padding:6px;border:1px solid #CBD5E1;border-radius:6px}
+button{font-size:15px;padding:7px 22px;margin-left:10px;border:0;border-radius:6px;
+background:#2563EB;color:#fff;cursor:pointer}
+.err{color:#DC2626;font-size:13px;min-height:18px;margin-bottom:10px}
+p{color:#64748B;font-size:13px;margin:12px 0 0}
+</style></head><body><div class="box">
+<h1>请完成安全验证</h1>
+<div class="err">{{reason}}</div>{{core}}
+<p>请输入图片中算式的计算结果。</p>
+</div></body></html>`
+// captchaCore 返回验证码页固定功能段——算式 SVG 与答案表单，这是不可被
+// 模板覆盖的安全边界：token/to 是每次请求现签的一次性值（HTML 转义内联），
+// 表单动作固定指向 /.waf-captcha/verify 换证端点；自定义外壳模板的任何内容
+// 都不可能替换或伪造这段表单。
+// 参数 svgB64：算式 SVG 的 base64；参数 token/to：现签令牌与跳回地址。
+// 返回 string：<img>+<form> 功能段。
+func captchaCore(svgB64, token, to string) string {
+	return `<img src="data:image/svg+xml;base64,`+svgB64+`" alt="验证码">
+<form method="GET" action="`+captchaPathPrefix+`/verify">
+<input type="hidden" name="t" value="`+html.EscapeString(token)+`">
+<input type="hidden" name="to" value="`+html.EscapeString(to)+`">
+<input name="a" autocomplete="off" inputmode="numeric" placeholder="答案" required>
+<button type="submit">提交</button>
+</form>`
+}
+// captchaPage 组装验证码页：外壳可被 page.captcha_html（KeyPageCaptchaHTML）
+// 自定义模板替换，表单段由 captchaCore 拼接、永远内置。
+// 安全边界与回退规则：自定义模板只替换外壳文本（占位符全 HTML 转义）；
+// 模板为空、超 4096 字节、渲染异常或缺失必要挂载点（id="waf-captcha-core"
+// 容器；{{core}} 标记可省略，功能段会插到 </body> 前——表单是换证通道，
+// 缺了挂载点页面就无法自证）时，整体回退
+// 内置页。
+// 参数 w：响应写出器（读回 X-Request-ID）；参数 r：客户端请求；
+// 参数 svgB64/token/to：表单动态值；参数 errText：上次答错提示（空=首次）。
+// 返回 string：完整验证码页 HTML。
+func (h *Handler) captchaPage(w http.ResponseWriter, r *http.Request, svgB64, token, to, errText string) string {
+	core := captchaCore(svgB64, token, to)
+	builtin := strings.Replace(captchaShellHTML, coreMarker, core, 1)
+	tmpl := h.rt.Setting(runtime.KeyPageCaptchaHTML, "")
+	if tmpl == "" {
+		return builtin
+	}
+	reason := "请完成安全验证"
+	if errText != "" {
+		reason = errText
+	}
+	out := renderTemplatedPage(tmpl, "", http.StatusOK, reason, w.Header().Get("X-Request-ID"), r.Host)
+	if out == "" || !hasNodeID(out, "waf-captcha-core") {
+		return builtin // 模板非法或缺表单挂载点：fail-open 回内置页
+	}
+	return injectCore(out, core, builtin)
+}
+// waitingPage 组装等候室「稍后重试」页：外壳可被 page.waiting_html
+// （KeyPageWaitingHTML）自定义模板替换。自动重试是本页的功能语义（浏览器
+// 按间隔重试，等效继续排队）：内置页用 meta refresh；自定义外壳统一追加
+// 固定刷新脚本（模板不可覆盖），保证换肤后排队语义不丢。模板非法
+// （超 4096 字节/渲染异常）时 fail-open 回内置页。
+// 参数 w：响应写出器（读回 X-Request-ID）；参数 r：客户端请求；
+// 参数 route：站点路由；参数 interval：自动重试间隔（秒）。
+// 返回 string：完整等候页 HTML。
+func (h *Handler) waitingPage(w http.ResponseWriter, r *http.Request, route *proxy.Route, interval int) string {
+	builtin := `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="refresh" content="`+strconv.Itoa(interval)+`">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,7 +226,22 @@ h1{font-size:18px;margin:0 0 10px}p{color:#64748B;font-size:14px;margin:0}
 </style></head><body><div class="box">
 <h1>当前访问人数较多</h1>
 <p>您正在排队等候，页面将每 `+strconv.Itoa(interval)+` 秒自动重试。</p>
-</div></body></html>`)
+</div></body></html>`
+	tmpl := h.rt.Setting(runtime.KeyPageWaitingHTML, "")
+	if tmpl == "" {
+		return builtin
+	}
+	out := renderTemplatedPage(tmpl, "", http.StatusTooManyRequests,
+		"当前访问人数较多，您正在排队等候，页面将自动重试。", w.Header().Get("X-Request-ID"), route.SiteName)
+	if out == "" {
+		return builtin // 模板非法：fail-open 回内置页（自带 meta refresh）
+	}
+	refresh := `<script>setTimeout(function(){location.reload();},` + strconv.Itoa(interval*1000) + `);</script>`
+	lower := strings.ToLower(out)
+	if i := strings.LastIndex(lower, "</body>"); i >= 0 {
+		return out[:i] + refresh + out[i:]
+	}
+	return out + refresh
 }
 
 // base64SVG 把 SVG 编码成 data URI 用的 base64（标准编码）。

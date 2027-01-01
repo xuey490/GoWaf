@@ -117,7 +117,14 @@ func (h *Handler) serveChallenge(w http.ResponseWriter, r *http.Request, ip neti
 	noStore(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	_, _ = io.WriteString(w, `<!DOCTYPE html>
+	_, _ = io.WriteString(w, h.challengePage(w, r, tokenJS, targetJS, passJS))
+}
+
+
+// challengeShellHTML 挑战页内置外壳：标题/说明/样式与进度挂载点（id="tip"）。
+// {{core}} 处在组装时替换为固定功能脚本段。整段外壳可被 page.challenge_html
+// 自定义模板替换（见 challengePage）。
+const challengeShellHTML = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>安全校验</title>
@@ -138,7 +145,16 @@ border-radius:50%;margin:0 auto 18px;animation:s .8s linear infinite}
 <p class="tip" id="tip">校验浏览器环境…</p>
 <noscript><p class="tip">当前浏览器禁用了 JavaScript，无法完成校验。</p></noscript>
 </div>
-<script data-cfasync="false">
+{{core}}
+</body></html>`
+// challengeCore 返回挑战页固定功能脚本段——这是不可被模板覆盖的安全边界：
+// PoW 计算、环境信号采集与换证跳转全部在这段脚本里完成；令牌/目标地址经
+// scriptString（JSON 编码 + "</" 转义）注入脚本字面量，自定义外壳模板的
+// 任何内容都进不了脚本上下文，也不可能替换脚本本身。
+// 参数 tokenJS/targetJS/passJS：已编码的挑战令牌、跳转地址与换证路径。
+// 返回 string：完整 <script> 功能段。
+func challengeCore(tokenJS, targetJS, passJS string) string {
+	return `<script data-cfasync="false">
 (function(){
   var to=`+string(targetJS)+`, tok=`+string(tokenJS)+`, pass=`+string(passJS)+`, bits=`+strconv.Itoa(guard.ChallengePoWBits)+`;
   var tip=document.getElementById("tip");
@@ -253,10 +269,92 @@ border-radius:50%;margin:0 auto 18px;animation:s .8s linear infinite}
         w.wgl=db?(String(x.getParameter(db.UNMASKED_VENDOR_WEBGL))+"/"+String(x.getParameter(db.UNMASKED_RENDERER_WEBGL))).slice(0,150)
                :String(x.getParameter(x.VENDOR)).slice(0,150);
       }else{w.wgl="disabled";}}catch(e){w.wgl="blocked";}
+    w.bm=beh.m;w.bd=Math.round(beh.d);w.bk=beh.k;w.bc=beh.c;w.bs=beh.s;
     try{return btoa(unescape(encodeURIComponent(JSON.stringify(w))));}catch(e){return "";}
   }
 })();
-</script></body></html>`)
+</script></body></html>`
+}
+// challengePage 组装挑战页：外壳可被 page.challenge_html（KeyPageChallengeHTML）
+// 自定义模板替换，固定脚本段由 challengeCore 拼接、永远内置。
+// 安全边界与回退规则：自定义模板只替换外壳文本（占位符全 HTML 转义）；
+// 模板为空、超 4096 字节、渲染异常或缺失必要挂载点（脚本要往 id="tip" 写
+// 校验进度，缺失即页面卡死）时，整体回退内置页。
+// 参数 w：响应写出器（读回早前写入的 X-Request-ID）；参数 r：客户端请求；
+// 参数 tokenJS/targetJS/passJS：已编码的脚本注入值。
+// 返回 string：完整挑战页 HTML。
+func (h *Handler) challengePage(w http.ResponseWriter, r *http.Request, tokenJS, targetJS, passJS string) string {
+	core := challengeCore(tokenJS, targetJS, passJS)
+	builtin := strings.Replace(challengeShellHTML, coreMarker, core, 1)
+	tmpl := h.rt.Setting(runtime.KeyPageChallengeHTML, "")
+	if tmpl == "" {
+		return builtin
+	}
+	out := renderTemplatedPage(tmpl, "", http.StatusForbidden, "正在进行安全校验，请稍候。",
+		w.Header().Get("X-Request-ID"), r.Host)
+	if out == "" || !hasNodeID(out, "tip") {
+		return builtin // 模板非法或缺进度挂载点：fail-open 回内置页
+	}
+	return injectCore(out, core, builtin)
+}
+// maxCustomPageBytes 自定义页面模板的体积上限（与站点拦截页 4096 上限一致）：
+// 超限一律 fail-open 回内置页，防止超长模板拖垮数据面响应。
+const maxCustomPageBytes = 4096
+
+// coreMarker 动态页外壳模板的功能段挂载标记：组装时替换为固定功能段
+// （PoW 脚本 / 验证码表单）。外壳缺失标记时尝试插到 </body> 之前。
+const coreMarker = "{{core}}"
+
+// renderTemplatedPage 统一页面模板渲染入口（page.*_html 设置模板的唯一出口）：
+// 模板为空或超体积上限时返回 fallback（空串表示调用方自行回退内置页）；
+// 占位符 {{status}}/{{reason}}/{{reqid}}/{{site}}，除 status 外全部 HTML 转义
+// （复用 renderBlockPage 的替换逻辑）；渲染过程 panic 或结果为空时同样
+// fail-open 返回 fallback，保证任何坏模板都拦不住响应本身。
+// 参数 tmpl：模板原文；参数 fallback：失败回退值；参数 status：HTTP 状态码；
+// 参数 text：提示文案；参数 reqID：请求 ID；参数 site：站点名。
+// 返回 string：渲染结果（失败返回 fallback）。
+func renderTemplatedPage(tmpl, fallback string, status int, text, reqID, site string) (out string) {
+	if tmpl == "" || len(tmpl) > maxCustomPageBytes {
+		return fallback
+	}
+	defer func() {
+		if r := recover(); r != nil || out == "" {
+			out = fallback
+		}
+	}()
+	return renderBlockPage(tmpl, status, text, reqID, site)
+}
+
+// hasNodeID 检查 HTML 是否包含指定 id 的元素节点（兼容双引号/单引号/无引号）。
+// 用于动态页外壳的必要挂载点校验：缺节点就回退内置页，避免功能脚本/表单
+// 找不到容器而卡死。
+// 参数 htmlText：待检查的 HTML 文本；参数 id：元素 id。
+// 返回 bool：包含该 id 的节点时 true。
+func hasNodeID(htmlText, id string) bool {
+	for _, q := range []string{`id="` + id + `"`, `id='` + id + `'`, `id=` + id} {
+		if strings.Contains(htmlText, q) {
+			return true
+		}
+	}
+	return false
+}
+
+// injectCore 把固定功能段（脚本/表单）接进自定义外壳：
+//  1) 外壳写了 {{core}} 标记 → 原位替换；
+//  2) 否则插到 </body> 之前（必要容器节点已校验存在，模板作者少写一个标记
+//     不至于翻车，功能段在样式盒外仍可用）；
+//  3) 连 </body> 都没有 → 回退内置页。
+// 参数 out：渲染后的自定义外壳；参数 core：固定功能段；参数 builtin：内置整页。
+// 返回 string：最终页面 HTML。
+func injectCore(out, core, builtin string) string {
+	if strings.Contains(out, coreMarker) {
+		return strings.Replace(out, coreMarker, core, 1)
+	}
+	lower := strings.ToLower(out)
+	if i := strings.LastIndex(lower, "</body>"); i >= 0 {
+		return out[:i] + core + out[i:]
+	}
+	return builtin
 }
 
 // scriptString 把任意字符串编码成可安全嵌入 <script> 的 JSON 字面量。

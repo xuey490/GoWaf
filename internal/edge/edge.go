@@ -183,7 +183,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 4.5) Bot 管理：蜜罐/策略/rDNS 验证/行为评分。
+	// 4.5) WebSocket 升级门禁：guard.ws.require_pass 开启时，Upgrade: websocket
+	//      的请求必须已持有人机校验通行证（waf_pass）才放行，防止脚本直连 WS
+	//      端点绕过人机校验。按「全局设置开启即拦」实现：不分站点、不受观察
+	//      模式影响（该设置键本身就是明确的全局开关），已持证者直接放行。
+	if h.rt.SettingBool(runtime.KeyWSRequirePass, false) && isWebSocketUpgrade(r) && !h.challengePassed(w, r, clientIP) {
+		h.rejectWithBody(w, r, route, clientIP, reqID, start, "block", "ws_pass_required",
+			http.StatusForbidden, "WebSocket 连接需要先通过人机校验")
+		return
+	}
+
+	// 4.6) Bot 管理：蜜罐/策略/rDNS 验证/行为评分。
 	// 放在限流与人机校验之前：已验证的搜索引擎爬虫直接放行，不占用访问频率额度；
 	// 恶意 Bot 在进入规则引擎前就处置，节省检测开销。
 	var preResult detect.Result
@@ -634,6 +644,13 @@ func (h *Handler) ja4Blocked(fp string) bool {
 	return false
 }
 
+// isWebSocketUpgrade 判断请求是否为 WebSocket 升级握手。
+// 参数 r：客户端请求。
+// 返回 bool：Upgrade 头（大小写不敏感，允许首尾空白）为 websocket 时 true。
+func isWebSocketUpgrade(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
+}
+
 // earlyPolicyVerdict 在页面缓存查找之前给出「可提前执行」的策略结论。
 //
 // 分工：真正的判定语义在 policy.Set.EvaluateDenyEarly，这里只负责把 HTTP 请求
@@ -980,6 +997,10 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, route *proxy.R
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	var evResult *detect.Result // 响应改写层产生的归因结果（敏感信息命中等）
 	if route.Upstream != nil {
+		// 502 页模板热接线（契约 2.3）：proxy 的兜底页经 SetBadGatewayTemplate
+		// 全局注入，这里每请求现读设置（控制台改完立即生效；成本 = 一次设置
+		// 快照读 + 一次原子写，可忽略）。空串 = 使用内置页。
+		proxy.SetBadGatewayTemplate(h.rt.Setting(runtime.KeyPageError502HTML, ""))
 		// 传给上游的协议与真实 IP。X-Real-IP 是 proxy 层还原 XFF 的依据，
 		// 解析失败时不能写成 "invalid IP"，否则上游日志会出现垃圾值。
 		if ip.IsValid() {

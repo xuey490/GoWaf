@@ -12,6 +12,7 @@ package proxy
 import (
 	"context"
 	"fmt"
+	"html"
 	"log"
 	"math/rand"
 	"net"
@@ -19,8 +20,10 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -35,6 +38,21 @@ type Upstreams struct {
 	mu        sync.RWMutex             // 保护 m，转发高并发读、路由重建时写
 	m         map[string]*siteUpstream // key: 站点 ID + 上游地址组合
 	transport *http.Transport          // 全局共享连接池：按 host 自动分桶
+}
+
+// DefaultRespHeaderTimeout 上游响应头超时：超过该时长未收到响应头即按转发失败处理
+// （触发 failover/被动熔断），不影响 SSE 等长响应（头到达后不再计时）。
+// 进程启动时可由装配层改写（app 读 config 后赋值），运行期固定。
+var DefaultRespHeaderTimeout = 60 * time.Second
+
+// badGatewayTemplate 自定义 502 页模板（runtime 设置键 page.error502_html），
+// 由装配层在 Reload 时注入；空串=内置页。
+var badGatewayTemplate atomic.Pointer[string]
+
+// SetBadGatewayTemplate 注入自定义 502 页模板（>4096 字节按内置页处理）。
+// 参数 html：模板原文，支持占位符 {{status}}/{{reason}}/{{reqid}}/{{site}}，值渲染时转义。
+func SetBadGatewayTemplate(html string) {
+	badGatewayTemplate.Store(&html)
 }
 
 // siteUpstream 是一个站点的转发器与目标集合。
@@ -138,7 +156,7 @@ func (u *Upstreams) Get(route *Route) http.Handler {
 			log.Printf("[proxy] 上游不可达 %s: %v", route.UpstreamRaw, err)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(badGatewayPage))
+			_, _ = w.Write([]byte(renderBadGateway(r, route.SiteName)))
 		},
 	}
 
@@ -410,3 +428,28 @@ display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
 h1{font-size:22px;margin:0 0 8px}p{color:#64748B;margin:0}</style></head>
 <body><div class="box"><h1>502 服务暂时不可用</h1>
 <p>上游服务无响应，请稍后重试。</p></div></body></html>`
+
+// renderBadGateway 渲染 502 页：站点配置了自定义模板（page.error502_html，
+// 经 SetBadGatewayTemplate 注入）且合法（≤4096 字节）时渲染模板，否则回内置页。
+// 占位符与站点拦截页一致：{{status}}/{{reason}}/{{reqid}}/{{site}}，
+// 占位值一律 HTML 转义（reason/reqid/site 可能含用户可控内容）。
+func renderBadGateway(r *http.Request, site string) string {
+	custom := ""
+	if p := badGatewayTemplate.Load(); p != nil {
+		custom = *p
+	}
+	if custom == "" || len(custom) > 4096 {
+		return badGatewayPage
+	}
+	reqid := r.Header.Get("X-Request-Id")
+	if reqid == "" {
+		reqid = "-"
+	}
+	reason := "upstream_error"
+	out := custom
+	out = strings.ReplaceAll(out, "{{status}}", html.EscapeString(strconv.Itoa(http.StatusBadGateway)))
+	out = strings.ReplaceAll(out, "{{reason}}", html.EscapeString(reason))
+	out = strings.ReplaceAll(out, "{{reqid}}", html.EscapeString(reqid))
+	out = strings.ReplaceAll(out, "{{site}}", html.EscapeString(site))
+	return out
+}

@@ -21,6 +21,11 @@ import (
 // 各键名与取值语义定义见 internal/runtime。
 var allowedSettingKeys = map[string]struct{}{
 	runtime.KeyMode:                  {},
+	runtime.KeyPageChallengeHTML:     {},
+	runtime.KeyPageCaptchaHTML:       {},
+	runtime.KeyPageWaitingHTML:       {},
+	runtime.KeyPageError502HTML:      {},
+	runtime.KeyWSRequirePass:         {},
 	runtime.KeyBlockScore:            {},
 	runtime.KeyChallengeScore:        {},
 	runtime.KeySampleRate:            {},
