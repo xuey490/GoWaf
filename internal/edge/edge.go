@@ -283,13 +283,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 6) 限流：启用站点自定义防护的站点用独立计数（不占全局指标），其余走全局
 	if !skipDetect {
 		if ok, reason := h.rt.LimiterFor(route.SiteID).Allow(clientIP.String(), store.NowMS()); !ok {
+			// 计数照记：观察模式只降级「动作」，限流器的令牌照扣、指标照打，
+			// 这样切回保护模式后能看到同一套数据。
 			metrics.BlockedTotal.WithLabelValues(route.SiteName, "rate_limit").Inc()
-			reasonText := "请求过于频繁"
-			if reason == guard.ReasonMinute {
-				reasonText = "每分钟请求数超限"
+			if observe {
+				// 观察模式：不拒绝，降级为放行 + log 事件。归因结果并入 preResult
+				// （既有 log 归因通道，缓存命中/跳过检测路径都会带上），reason 保留
+				// 在 RuleIDs（rate/minute）、大类 rate_limited 在 Categories；给 1 分
+				// 最小归因分，保证最终事件动作被重判为 log（观察模式 score>0 → log）。
+				mergeResult(&preResult, &detect.Result{
+					Score:      1,
+					RuleIDs:    []string{string(reason)},
+					Categories: []string{"rate_limited"},
+				})
+			} else {
+				reasonText := "请求过于频繁"
+				if reason == guard.ReasonMinute {
+					reasonText = "每分钟请求数超限"
+				}
+				h.rejectWithBody(w, r, route, clientIP, reqID, start, "block", string(reason), http.StatusTooManyRequests, reasonText)
+				return
 			}
-			h.rejectWithBody(w, r, route, clientIP, reqID, start, "block", string(reason), http.StatusTooManyRequests, reasonText)
-			return
 		}
 	}
 
@@ -551,17 +565,37 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	//      浏览器按间隔重试，等效继续排队）。白名单/缓存命中/Bot 放行路径
 	//      不经过这里——等候室只约束真正打到上游的并发。
 	if wr := h.rt.WaitRoom.Load(); wr != nil {
-		timeout := time.Duration(h.rt.SettingInt(runtime.KeyWaitTimeout, 5000)) * time.Millisecond
-		if !wr.Acquire(timeout) {
-			metrics.WaitRoomRejected.Inc()
-			h.serveWaitPage(w, r, route)
-			return
+		if observe {
+			// 观察模式：等候室不排队、不拒绝，直接放行（observe 的字面语义——
+			// 「只记录」也包含「不把访客扣在队列里」）。仅当当前满员（本请求若在
+			// 保护模式下会被拒）时把事件动作改成 log 并补 waitroom 归因，
+			// 让运维在切回保护模式前能看到「有多少流量会被拦在门外」。
+			if _, idle := wr.Stats(); idle <= 0 {
+				result.Action = "log"
+				found := false
+				for _, c := range result.Categories {
+					if c == "waitroom" {
+						found = true
+						break
+					}
+				}
+				if !found {
+					result.Categories = append(result.Categories, "waitroom")
+				}
+			}
+		} else {
+			timeout := time.Duration(h.rt.SettingInt(runtime.KeyWaitTimeout, 5000)) * time.Millisecond
+			if !wr.Acquire(timeout) {
+				metrics.WaitRoomRejected.Inc()
+				h.serveWaitPage(w, r, route)
+				return
+			}
+			defer func() {
+				wr.Release()
+				a, _ := wr.Stats()
+				metrics.WaitRoomActive.Set(float64(a))
+			}()
 		}
-		defer func() {
-			wr.Release()
-			a, _ := wr.Stats()
-			metrics.WaitRoomActive.Set(float64(a))
-		}()
 	}
 
 	// 10) 转发

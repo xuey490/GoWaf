@@ -6,10 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"gowaf/internal/config"
+	"gowaf/internal/guard"
 	"gowaf/internal/runtime"
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
@@ -92,4 +94,115 @@ func waitForEvent(t *testing.T, st *store.Store, timeout time.Duration,
 	}
 	t.Fatalf("等待事件超时: %s %v", extraSQL, args)
 	return model.Event{}
+}
+
+// TestObserveDowngradesRateLimit 观察模式限流回归：计数照记但动作降级为
+// 放行 + log 事件；防护站同阈值仍 429。
+func TestObserveDowngradesRateLimit(t *testing.T) {
+	h, _, st := gatesHarness(t)
+	const ip = "203.0.113.41"
+	// 突发容量 2：第 3 个请求起触发限流
+	for i := 0; i < 4; i++ {
+		if w := doRequest(h, "observe-throttle.example.com", "/a", ip); w.Code != http.StatusOK {
+			t.Fatalf("观察站限流命中后应放行（第 %d 个请求），实际 %d body=%s", i+1, w.Code, w.Body.String())
+		}
+	}
+	const ip2 = "203.0.113.42"
+	w := doRequest(h, "protect-throttle.example.com", "/a", ip2)
+	if w.Code != http.StatusOK {
+		t.Fatalf("防护站前 2 个请求应放行，实际 %d", w.Code)
+	}
+	w = doRequest(h, "protect-throttle.example.com", "/a", ip2)
+	if w.Code != http.StatusOK {
+		t.Fatalf("防护站第 2 个请求应放行，实际 %d", w.Code)
+	}
+	w = doRequest(h, "protect-throttle.example.com", "/a", ip2)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("防护站第 3 个请求应 429，实际 %d body=%s", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("X-WAF-Reason"); got != string(guard.ReasonRate) {
+		t.Fatalf("拦截原因应为 rate，实际 %q", got)
+	}
+	ev := waitForEvent(t, st, 4*time.Second, "site = ? AND action = ?", "观察限流站", "log")
+	if !strings.Contains(ev.Categories, "rate_limited") {
+		t.Fatalf("观察降级事件应带 rate_limited 归因: %+v", ev)
+	}
+	if !strings.Contains(ev.RuleIDs, "rate") {
+		t.Fatalf("事件应保留限流原因(RuleIDs JSON 内含 rate): %+v", ev)
+	}
+}
+
+// TestObserveWaitRoomSkipsQueue 观察模式等候室回归：不排队直接放行，
+// 满员时事件降级为 log；防护站满员仍 429 + Retry-After。
+func TestObserveWaitRoomSkipsQueue(t *testing.T) {
+	h, rt, st := gatesHarness(t)
+	upsertSetting(t, st, rt, runtime.KeyWaitEnabled, "true")
+	upsertSetting(t, st, rt, runtime.KeyWaitMax, "1")
+	upsertSetting(t, st, rt, runtime.KeyWaitTimeout, "50")
+	wr := rt.WaitRoom.Load()
+	if wr == nil {
+		t.Fatal("等候室未启用")
+	}
+	if !wr.Acquire(0) {
+		t.Fatal("占位槽位失败")
+	}
+	if w := doRequest(h, "observe-throttle.example.com", "/queue", "203.0.113.51"); w.Code != http.StatusOK {
+		t.Fatalf("观察站满员时应直接放行，实际 %d", w.Code)
+	}
+	w := doRequest(h, "protect-throttle.example.com", "/queue", "203.0.113.52")
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("防护站满员时应 429，实际 %d", w.Code)
+	}
+	if got := w.Header().Get("Retry-After"); got == "" {
+		t.Fatal("429 应带 Retry-After")
+	}
+	wr.Release()
+	ev := waitForEvent(t, st, 4*time.Second, "site = ? AND action = ?", "观察限流站", "log")
+	if !strings.Contains(ev.Categories, "waitroom") {
+		t.Fatalf("满员观察事件应带 waitroom 归因: %+v", ev)
+	}
+}
+
+// TestWSRequirePassGate WS 升级门禁：全局设置开启即拦，已持证人机校验
+// 通行证者放行；非 WS 请求不受影响；设置关闭时不拦。
+func TestWSRequirePassGate(t *testing.T) {
+	h, rt, st := gatesHarness(t)
+	const ip = "203.0.113.61"
+	const host = "observe-throttle.example.com"
+	wsReq := func(passCookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "http://"+host+"/ws", nil)
+		req.RemoteAddr = ip + ":51000"
+		req.Header.Set("Upgrade", "websocket")
+		req.Header.Set("Connection", "Upgrade")
+		if passCookie != "" {
+			req.AddCookie(&http.Cookie{Name: rt.Chall.CookieName(), Value: passCookie})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+
+	// 设置关闭：默认不拦
+	if w := wsReq(""); w.Code != http.StatusOK {
+		t.Fatalf("设置关闭时 WS 请求应放行，实际 %d", w.Code)
+	}
+
+	upsertSetting(t, st, rt, runtime.KeyWSRequirePass, "true")
+	if w := wsReq(""); w.Code != http.StatusForbidden {
+		t.Fatalf("设置开启且无通行证应 403，实际 %d", w.Code)
+	}
+	w := wsReq("")
+	if got := w.Header().Get("X-WAF-Reason"); got != "ws_pass_required" {
+		t.Fatalf("拦截原因应为 ws_pass_required，实际 %q", got)
+	}
+
+	token := rt.Chall.Sign(ip, time.Now())
+	if w := wsReq(token); w.Code != http.StatusOK {
+		t.Fatalf("已持证人机校验通行证应放行，实际 %d body=%s", w.Code, w.Body.String())
+	}
+
+	// 非 WS 请求不受门禁影响
+	if w := doRequest(h, host, "/plain", ip); w.Code != http.StatusOK {
+		t.Fatalf("非 WS 请求应放行，实际 %d", w.Code)
+	}
 }
