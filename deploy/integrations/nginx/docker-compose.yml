@@ -1,0 +1,20 @@
+# nginx(OpenResty) + GoWAF 检测引擎 + 演示后端：docker compose up -d --build
+# 验证：curl -i http://127.0.0.1:8088/            → 200
+#       curl -i "http://127.0.0.1:8088/?id=1%20union%20select%201,2,3" → 403
+services:
+  gowaf:
+    build: { context: ../../.., dockerfile: Dockerfile }
+    volumes:
+      - ../gowaf-detect.yaml:/etc/gowaf/config.yaml:ro
+    expose: ["8020"]
+  backend:
+    image: nginx:alpine
+    volumes:
+      - ./backend.conf:/etc/nginx/conf.d/default.conf:ro
+  gateway:
+    build: .
+    environment:
+      WAF_URL: "http://gowaf:8020"
+      WAF_TOKEN: "change-me"
+    ports: ["8088:80"]
+    depends_on: [gowaf, backend]

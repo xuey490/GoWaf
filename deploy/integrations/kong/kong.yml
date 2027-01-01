@@ -1,0 +1,34 @@
+# Kong DB-less 声明式配置：pre-function 在 access 阶段调用 GoWAF /check。
+# 注意：/check 只检测方法/路径/查询串/请求头（不读请求体）；需要请求体检测时
+# 改用 /detect 并在 Lua 中读取 kong.request.get_raw_body()。
+_format_version: "3.0"
+services:
+  - name: demo
+    url: http://backend:8080
+    routes:
+      - name: demo-route
+        paths: ["/"]
+    plugins:
+      - name: pre-function
+        config:
+          access:
+            - |
+              local http = require "resty.http"
+              local httpc = http.new()
+              httpc:set_timeout(2000)
+              local res, err = httpc:request_uri("http://gowaf:8020/check", {
+                method = "GET",
+                headers = {
+                  ["X-Forwarded-Method"] = kong.request.get_method(),
+                  ["X-Forwarded-Uri"] = kong.request.get_path_with_query(),
+                  ["X-Forwarded-Host"] = kong.request.get_host(),
+                  ["X-Forwarded-For"] = kong.client.get_forwarded_ip(),
+                  ["X-WAF-Token"] = "change-me",
+                },
+              })
+              if res and (res.status == 403 or res.status == 401) then
+                return kong.response.exit(res.status, { message = "blocked by GoWAF" })
+              end
+              if not res then
+                kong.log.err("gowaf detect unreachable: " .. tostring(err))
+              end
