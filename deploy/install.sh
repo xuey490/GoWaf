@@ -2526,7 +2526,8 @@ console_status() {
 
 IPV6_ACTION="status"
 
-# ipv6_conf_edit <conf> <on|off>：增删 server.listen_v6 / tls_listen_v6（纯文本编辑，可单测）。
+# ipv6_conf_edit <conf> <on|off>：增删/改写 server.listen_v6 / tls_listen_v6（纯文本编辑，可单测）。
+# 示例配置带空值占位行（listen_v6: ""）：视为未启用，on 时原地改写为真实地址，不重复插入。
 ipv6_conf_edit() {
   local conf=$1 mode=$2 tmp
   tmp=$(mktemp)
@@ -2543,7 +2544,11 @@ ipv6_conf_edit() {
           if(lines[i] ~ /^  tls_listen:/ && lines[i] !~ /""/ && !has_tls_v6) print "  tls_listen_v6: \"[::]:443\""
         }
       }' "$conf" > "$tmp"
-    sed -i -E 's#^  listen_v6:.*#  listen_v6: "[::]:80"#; s#^  tls_listen_v6:.*#  tls_listen_v6: "[::]:443"#' "$tmp"
+    sed -i -E 's#^  listen_v6:.*#  listen_v6: "[::]:80"#' "$tmp"
+    # 未接管 443（tls_listen 为空）时不动已有的 tls_listen_v6 占位行，否则 gowaf -t 校验必失败
+    if grep -Eq '^  tls_listen:[[:space:]]*"?[^"[:space:]]' "$tmp"; then
+      sed -i -E 's#^  tls_listen_v6:.*#  tls_listen_v6: "[::]:443"#' "$tmp"
+    fi
   else
     awk '!/^  (listen_v6|tls_listen_v6):/' "$conf" > "$tmp"
   fi
@@ -2578,7 +2583,8 @@ cmd_ipv6() {
     status)
       info "IPv6 内核支持：$([[ -f /proc/net/if_inet6 ]] && echo 已启用 || echo 未启用)"
       info "net.ipv6.bindv6only=$(sysctl -n net.ipv6.bindv6only 2>/dev/null || echo unknown)"
-      if grep -E '^  (listen_v6|tls_listen_v6):' "$conf" 2>/dev/null; then :; else warn "配置中未启用 IPv6 监听（可执行：install.sh ipv6 on）"; fi
+      # 示例配置带空值占位行（listen_v6: ""），只有填了非空地址才算已启用
+      if awk '/^  (listen_v6|tls_listen_v6):/ { v=$0; sub(/^[^:]*:/, "", v); sub(/#.*$/, "", v); gsub(/[^[:alnum:]:]/, "", v); if (v != "") { print; on=1 } } END { if (on) exit 0; exit 1 }' "$conf" 2>/dev/null; then :; else warn "配置中未启用 IPv6 监听（可执行：install.sh ipv6 on）"; fi
       if command -v curl >/dev/null 2>&1; then
         local code; code=$(curl -6 -s -o /dev/null -w '%{http_code}' --max-time 3 "http://[::1]:80/" 2>/dev/null || true)
         info "IPv6 回环自检 http://[::1]:80/ → HTTP ${code:-000}"
