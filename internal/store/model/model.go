@@ -639,6 +639,9 @@ type Node struct {
 	Status        string `gorm:"column:status;size:16;not null:default:'offline'" json:"status"` // online/offline/disabled
 	LastHeartbeat int64  `gorm:"column:last_heartbeat;not null:default:0" json:"lastHeartbeat"`  // 最近心跳（Unix 毫秒）
 	Version       string `gorm:"column:version;size:32;not null:default:''" json:"version"`      // 节点程序版本
+	ConfigVersion string `gorm:"column:config_version;size:32;not null:default:''" json:"configVersion"` // 节点最近一次拉取的配置版本
+	EventCount    int64  `gorm:"column:event_count;not null:default:0" json:"eventCount"`         // 累计汇聚的事件数
+	LastEventAt   int64  `gorm:"column:last_event_at;not null:default:0" json:"lastEventAt"`      // 最近一条事件时间（Unix 毫秒）
 	Note          string `gorm:"column:note;size:255;not null:default:''" json:"note"`           // 备注
 	CreatedAt     int64  `gorm:"column:created_at;not null:default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
 	UpdatedAt     int64  `gorm:"column:updated_at;not null:default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）

@@ -72,6 +72,7 @@ func NewRouter(o Options) *gin.Engine {
 		// 由 handler 内部校验设置表里的 node.agent_token。
 		api.GET("/agent/config", h.AgentConfig)
 		api.POST("/agent/heartbeat", h.AgentHeartbeat)
+		api.POST("/agent/events", h.AgentEvents)
 
 		// 需登录。API Token（Bearer）先行尝试：命中则跳过 JWT（见 APITokenAuth），
 		// 未命中再走 JWT/Cookie 流程——OpenAPI 与 MCP 客户端由此免会话访问。
@@ -115,6 +116,7 @@ func NewRouter(o Options) *gin.Engine {
 			authed.GET("/cache/stats", h.CacheStats)
 			authed.GET("/cache/entries", h.CacheEntryList)
 			authed.GET("/nodes", h.NodeList)
+			authed.GET("/nodes/:id/events", h.NodeEvents)
 			// 运行时插件（受限 Lua 脚本）：列表与日志
 			authed.GET("/plugins", h.PluginList)
 			authed.GET("/plugins/logs", h.PluginLogs)
