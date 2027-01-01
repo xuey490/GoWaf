@@ -18,25 +18,25 @@ func registerWriteTools() {
 		Name: "waf_ban_ip", Risk: RiskMedium, Perm: "ip:ban",
 		Description: "封禁一个来源 IP：ttl（秒，0=永久）与 reason 必给，scope 为 global/site。永久封禁或全局封禁属于高危动作。",
 		InputSchema: `{"type":"object","required":["ip","reason"],"properties":{"ip":{"type":"string"},"reason":{"type":"string","description":"封禁原因，必须写明依据"},"ttl":{"type":"integer","description":"秒，0=永久"},"scope":{"type":"string","description":"global/site，缺省 site 时需给 site"},"site":{"type":"string"}}}`,
-		Handler: handleBanIP,
+		Handler:     handleBanIP,
 	})
 	Register(Def{
 		Name: "waf_unban_ip", Risk: RiskMedium, Perm: "ip:ban",
 		Description: "按封禁记录 ID 解除封禁并重置该 IP 的自动封禁连击计数。",
 		InputSchema: `{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}`,
-		Handler: handleUnbanIP,
+		Handler:     handleUnbanIP,
 	})
 	Register(Def{
 		Name: "waf_settings_update", Risk: RiskCritical, Perm: "settings:write",
 		Description: "修改 WAF 设置（阈值/模式/开关等）。属于改变安全基线的极高危动作，任何自主等级都不允许自动执行，只能引导用户到设置页操作。",
 		InputSchema: `{"type":"object","properties":{"key":{"type":"string"},"value":{"type":"string"}}}`,
-		Handler: handleSettingsUpdate,
+		Handler:     handleSettingsUpdate,
 	})
 }
 
 // handleBanIP 封禁 IP：白名单优先（直接拒绝），落 bans 表并同步内存封禁表。
 func handleBanIP(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{
+	var in struct {
 		IP     string `json:"ip"`
 		Reason string `json:"reason"`
 		TTL    int64  `json:"ttl"`
@@ -101,7 +101,9 @@ func handleBanIP(ctx context.Context, env *Env, args json.RawMessage) (json.RawM
 
 // handleUnbanIP 解除封禁：释放记录、同步内存表并重置自动封禁连击。
 func handleUnbanIP(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ ID uint `json:"id"` }
+	var in struct {
+		ID uint `json:"id"`
+	}
 	if err := argsOf(args, &in); err != nil || in.ID == 0 {
 		return nil, fmt.Errorf("缺少参数 id")
 	}

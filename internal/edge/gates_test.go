@@ -209,7 +209,7 @@ func TestWSRequirePassGate(t *testing.T) {
 
 // TestJA4Decision JA4 处置纯函数：规则动作优先，非法动作回退既有黑名单。
 func TestJA4Decision(t *testing.T) {
-	cases := []struct{
+	cases := []struct {
 		name          string
 		rule          model.Ja4Rule
 		ruleOK        bool

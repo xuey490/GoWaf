@@ -12,8 +12,8 @@ import (
 
 	"gowaf/internal/guard"
 	"gowaf/internal/metrics"
-	"gowaf/internal/runtime"
 	"gowaf/internal/proxy"
+	"gowaf/internal/runtime"
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
 )
@@ -147,7 +147,6 @@ func (h *Handler) serveWaitPage(w http.ResponseWriter, r *http.Request, route *p
 	_, _ = io.WriteString(w, h.waitingPage(w, r, route, interval))
 }
 
-
 // captchaShellHTML 验证码页内置外壳：标题/说明/样式与错误提示槽（{{reason}}）。
 // {{core}} 处在组装时替换为固定表单段。整段外壳可被 page.captcha_html
 // 自定义模板替换（见 captchaPage）。
@@ -172,6 +171,7 @@ p{color:#64748B;font-size:13px;margin:12px 0 0}
 <div class="err">{{reason}}</div>{{core}}
 <p>请输入图片中算式的计算结果。</p>
 </div></body></html>`
+
 // captchaCore 返回验证码页固定功能段——算式 SVG 与答案表单，这是不可被
 // 模板覆盖的安全边界：token/to 是每次请求现签的一次性值（HTML 转义内联），
 // 表单动作固定指向 /.waf-captcha/verify 换证端点；自定义外壳模板的任何内容
@@ -179,14 +179,15 @@ p{color:#64748B;font-size:13px;margin:12px 0 0}
 // 参数 svgB64：算式 SVG 的 base64；参数 token/to：现签令牌与跳回地址。
 // 返回 string：<img>+<form> 功能段。
 func captchaCore(svgB64, token, to string) string {
-	return `<img src="data:image/svg+xml;base64,`+svgB64+`" alt="验证码">
-<form method="GET" action="`+captchaPathPrefix+`/verify">
-<input type="hidden" name="t" value="`+html.EscapeString(token)+`">
-<input type="hidden" name="to" value="`+html.EscapeString(to)+`">
+	return `<img src="data:image/svg+xml;base64,` + svgB64 + `" alt="验证码">
+<form method="GET" action="` + captchaPathPrefix + `/verify">
+<input type="hidden" name="t" value="` + html.EscapeString(token) + `">
+<input type="hidden" name="to" value="` + html.EscapeString(to) + `">
 <input name="a" autocomplete="off" inputmode="numeric" placeholder="答案" required>
 <button type="submit">提交</button>
 </form>`
 }
+
 // captchaPage 组装验证码页：外壳可被 page.captcha_html（KeyPageCaptchaHTML）
 // 自定义模板替换，表单段由 captchaCore 拼接、永远内置。
 // 安全边界与回退规则：自定义模板只替换外壳文本（占位符全 HTML 转义）；
@@ -214,6 +215,7 @@ func (h *Handler) captchaPage(w http.ResponseWriter, r *http.Request, svgB64, to
 	}
 	return injectCore(out, core, builtin)
 }
+
 // waitingPage 组装等候室「稍后重试」页：外壳可被 page.waiting_html
 // （KeyPageWaitingHTML）自定义模板替换。自动重试是本页的功能语义（浏览器
 // 按间隔重试，等效继续排队）：内置页用 meta refresh；自定义外壳统一追加
@@ -225,7 +227,7 @@ func (h *Handler) captchaPage(w http.ResponseWriter, r *http.Request, svgB64, to
 func (h *Handler) waitingPage(w http.ResponseWriter, r *http.Request, route *proxy.Route, interval int) string {
 	builtin := `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="refresh" content="`+strconv.Itoa(interval)+`">
+<meta http-equiv="refresh" content="` + strconv.Itoa(interval) + `">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>排队等候中</title>
 <style>
@@ -236,7 +238,7 @@ max-width:420px;box-shadow:0 4px 24px rgba(15,23,42,.06)}
 h1{font-size:18px;margin:0 0 10px}p{color:#64748B;font-size:14px;margin:0}
 </style></head><body><div class="box">
 <h1>当前访问人数较多</h1>
-<p>您正在排队等候，页面将每 `+strconv.Itoa(interval)+` 秒自动重试。</p>
+<p>您正在排队等候，页面将每 ` + strconv.Itoa(interval) + ` 秒自动重试。</p>
 </div></body></html>`
 	tmpl := h.rt.Setting(runtime.KeyPageWaitingHTML, "")
 	if tmpl == "" {

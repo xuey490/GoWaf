@@ -69,7 +69,7 @@ func BuildHTTPClient(proxyURL string, allowPrivate bool, timeout time.Duration) 
 	case strings.TrimSpace(proxyURL) == "":
 		tr.Proxy = http.ProxyFromEnvironment
 	default:
-	u, err := url.Parse(strings.TrimSpace(proxyURL))
+		u, err := url.Parse(strings.TrimSpace(proxyURL))
 		if err != nil {
 			return nil, fmt.Errorf("出站代理解析失败: %w", err)
 		}
@@ -95,7 +95,7 @@ func BuildHTTPClient(proxyURL string, allowPrivate bool, timeout time.Duration) 
 	}
 	return &http.Client{
 		Transport: tr,
-		Timeout:    timeout,
+		Timeout:   timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

@@ -156,6 +156,7 @@ func decodeEnvSignal(raw string) (*EnvSignal, bool) {
 //   - 有移动次数但累计距离为 0（伪造轨迹）→ 不通过；
 //   - 全程零交互且页面耗时 < 1200ms（脚本瞬时解 PoW 的典型形态）→ 不通过；
 //   - 其余（真人无操作但耗时正常、或无鼠标设备但有触摸/键盘）→ 通过。
+//
 // 参数 raw：挑战页 JS 上报的 base64(JSON) 串。
 // 返回 bool：行为信号合理时为 true。
 func CheckBehaviorSignal(raw string) bool {

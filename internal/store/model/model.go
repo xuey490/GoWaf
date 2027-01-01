@@ -630,21 +630,21 @@ func (APIToken) TableName() string { return "api_tokens" }
 //
 // Status 由心跳时间推导：online（5 分钟内）/ offline（超时）/ disabled（手动停用）。
 type Node struct {
-	ID            uint   `gorm:"primaryKey;autoIncrement" json:"id"`                             // 主键，自增
-	Name          string `gorm:"column:name;size:64;not null;uniqueIndex" json:"name"`           // 节点名称，唯一
-	Address       string `gorm:"column:address;size:255;not null;default:''" json:"address"`     // 数据面地址/IP
-	Line          string `gorm:"column:line;size:16;not null;default:'bgp'" json:"line"`         // 线路：telecom/unicom/mobile/bgp
-	Region        string `gorm:"column:region;size:64;not null;default:''" json:"region"`        // 地域
-	Weight        int    `gorm:"column:weight;not null;default:1" json:"weight"`                 // 调度权重
-	Status        string `gorm:"column:status;size:16;not null:default:'offline'" json:"status"` // online/offline/disabled
-	LastHeartbeat int64  `gorm:"column:last_heartbeat;not null:default:0" json:"lastHeartbeat"`  // 最近心跳（Unix 毫秒）
-	Version       string `gorm:"column:version;size:32;not null:default:''" json:"version"`      // 节点程序版本
+	ID            uint   `gorm:"primaryKey;autoIncrement" json:"id"`                                     // 主键，自增
+	Name          string `gorm:"column:name;size:64;not null;uniqueIndex" json:"name"`                   // 节点名称，唯一
+	Address       string `gorm:"column:address;size:255;not null;default:''" json:"address"`             // 数据面地址/IP
+	Line          string `gorm:"column:line;size:16;not null;default:'bgp'" json:"line"`                 // 线路：telecom/unicom/mobile/bgp
+	Region        string `gorm:"column:region;size:64;not null;default:''" json:"region"`                // 地域
+	Weight        int    `gorm:"column:weight;not null;default:1" json:"weight"`                         // 调度权重
+	Status        string `gorm:"column:status;size:16;not null:default:'offline'" json:"status"`         // online/offline/disabled
+	LastHeartbeat int64  `gorm:"column:last_heartbeat;not null:default:0" json:"lastHeartbeat"`          // 最近心跳（Unix 毫秒）
+	Version       string `gorm:"column:version;size:32;not null:default:''" json:"version"`              // 节点程序版本
 	ConfigVersion string `gorm:"column:config_version;size:32;not null:default:''" json:"configVersion"` // 节点最近一次拉取的配置版本
-	EventCount    int64  `gorm:"column:event_count;not null:default:0" json:"eventCount"`         // 累计汇聚的事件数
-	LastEventAt   int64  `gorm:"column:last_event_at;not null:default:0" json:"lastEventAt"`      // 最近一条事件时间（Unix 毫秒）
-	Note          string `gorm:"column:note;size:255;not null:default:''" json:"note"`           // 备注
-	CreatedAt     int64  `gorm:"column:created_at;not null:default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
-	UpdatedAt     int64  `gorm:"column:updated_at;not null:default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）
+	EventCount    int64  `gorm:"column:event_count;not null:default:0" json:"eventCount"`                // 累计汇聚的事件数
+	LastEventAt   int64  `gorm:"column:last_event_at;not null:default:0" json:"lastEventAt"`             // 最近一条事件时间（Unix 毫秒）
+	Note          string `gorm:"column:note;size:255;not null:default:''" json:"note"`                   // 备注
+	CreatedAt     int64  `gorm:"column:created_at;not null:default:0" json:"createdAt"`                  // 创建时间（Unix 毫秒）
+	UpdatedAt     int64  `gorm:"column:updated_at;not null:default:0" json:"updatedAt"`                  // 更新时间（Unix 毫秒）
 }
 
 // Ja4Rule JA4 指纹运营规则：对单个 TLS 客户端指纹做 block/allow/observe 三态处置。
@@ -703,14 +703,14 @@ func (Role) TableName() string { return "sys_roles" }
 // code=admin 的内置角色在权限校验层直接放行全部权限，不依赖 sys_role_menus；
 // 其余角色的权限 = 关联菜单（含按钮）上的 perm_code 集合。
 type Role struct {
-	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`                             // 主键，自增
-	Name      string `gorm:"column:name;size:64;not null" json:"name"`                       // 角色显示名（如 运维值班）
-	Code      string `gorm:"column:code;size:32;not null;uniqueIndex" json:"code"`           // 角色码（唯一，如 admin/ops/viewer）
-	Remark    string `gorm:"column:remark;size:255;not null;default:''" json:"remark"`       // 备注说明
-	Builtin   int    `gorm:"column:builtin;not null;default:0" json:"builtin"`               // 1 内置角色（不可删除，admin 不可改 code）
-	Status    int    `gorm:"column:status;not null;default:1" json:"status"`                 // 1 启用 / 0 停用，默认 1
-	CreatedAt int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
-	UpdatedAt int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`                       // 主键，自增
+	Name      string `gorm:"column:name;size:64;not null" json:"name"`                 // 角色显示名（如 运维值班）
+	Code      string `gorm:"column:code;size:32;not null;uniqueIndex" json:"code"`     // 角色码（唯一，如 admin/ops/viewer）
+	Remark    string `gorm:"column:remark;size:255;not null;default:''" json:"remark"` // 备注说明
+	Builtin   int    `gorm:"column:builtin;not null;default:0" json:"builtin"`         // 1 内置角色（不可删除，admin 不可改 code）
+	Status    int    `gorm:"column:status;not null;default:1" json:"status"`           // 1 启用 / 0 停用，默认 1
+	CreatedAt int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`    // 创建时间（Unix 毫秒）
+	UpdatedAt int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`    // 更新时间（Unix 毫秒）
 }
 
 // TableName 指定 Menu 模型对应的数据库表名。

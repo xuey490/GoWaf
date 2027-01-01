@@ -13,10 +13,10 @@ type Breaker struct {
 	success   int         // 窗口内成功次数
 	openUntil time.Time   // 熔断截止时刻；零值=闭合
 
-	window      time.Duration // 统计窗口
-	cooldown    time.Duration // 熔断时长
-	minFails    int           // 触发熔断的最少失败次数
-	failRatio   float64       // 触发熔断的最低失败率
+	window    time.Duration // 统计窗口
+	cooldown  time.Duration // 熔断时长
+	minFails  int           // 触发熔断的最少失败次数
+	failRatio float64       // 触发熔断的最低失败率
 }
 
 // BreakerConfig 熔断参数。

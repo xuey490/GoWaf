@@ -156,7 +156,7 @@ func TestAnthropicToolLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool := goai.Tool{
-		Name: "probe",
+		Name:        "probe",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}}}`),
 		Execute: func(ctx context.Context, raw json.RawMessage) (string, error) {
 			return `"ok"`, nil
@@ -230,7 +230,10 @@ func TestListModelsOpenAI(t *testing.T) {
 }
 
 func TestStrictTemperature(t *testing.T) {
-	cases := []struct{ vendor, model string; want bool }{
+	cases := []struct {
+		vendor, model string
+		want          bool
+	}{
 		{"openai", "o3", true},
 		{"openai", "gpt-5-mini", true},
 		{"openai", "gpt-4o", false},

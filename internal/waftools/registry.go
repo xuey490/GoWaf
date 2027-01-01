@@ -17,10 +17,11 @@ import (
 )
 
 // 工具风险分级。决定自主等级策略下的自动化上限：
-//   low      只读查询
-//   medium   可逆或影响单 IP（临时封禁/解封/生成建议/发起评估）
-//   high     影响面大（永久封禁/应用规则/停用规则）
-//   critical 改变安全基线（修改设置），任何等级都不自动执行
+//
+//	low      只读查询
+//	medium   可逆或影响单 IP（临时封禁/解封/生成建议/发起评估）
+//	high     影响面大（永久封禁/应用规则/停用规则）
+//	critical 改变安全基线（修改设置），任何等级都不自动执行
 const (
 	RiskLow      = "low"
 	RiskMedium   = "medium"
@@ -61,7 +62,7 @@ var (
 )
 
 // Register 注册或覆盖一个工具。重复注册同名工具以最后一次为准
-//（ai 包启动时会补注册 ai_* 工具）。
+// （ai 包启动时会补注册 ai_* 工具）。
 func Register(d Def) {
 	mu.Lock()
 	defer mu.Unlock()

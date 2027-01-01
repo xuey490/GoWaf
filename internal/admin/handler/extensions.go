@@ -1552,7 +1552,7 @@ func (s *Server) AgentHeartbeat(c *gin.Context) {
 		"address": strings.TrimSpace(in.Address), "line": strings.TrimSpace(in.Line),
 		"region": strings.TrimSpace(in.Region), "version": strings.TrimSpace(in.Version),
 		"config_version": strings.TrimSpace(in.ConfigVersion),
-		"status": "online", "last_heartbeat": now, "updated_at": now,
+		"status":         "online", "last_heartbeat": now, "updated_at": now,
 	}
 	var node model.Node
 	err := s.Store.Gorm().Where("name = ?", name).First(&node).Error

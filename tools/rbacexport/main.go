@@ -192,7 +192,7 @@ func writeSQL(outPath string, stmts []string) error {
 	return w.Flush()
 }
 
-// q 把字符串转成 SQL 字面量（单引号翻倍），空串显式 ''。
+// q 把字符串转成 SQL 字面量（单引号翻倍），空串显式 ”。
 func q(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }

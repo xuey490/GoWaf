@@ -14,7 +14,7 @@ func TestDecideMatrix(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"ttl": ttl, "scope": scope})
 		return b
 	}
-	cases := []struct{
+	cases := []struct {
 		auto, risk, tool string
 		args             json.RawMessage
 		want             Decision

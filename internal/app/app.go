@@ -59,14 +59,14 @@ type App struct {
 	aiSvc   *ai.Service              // AI 安全助手：评估/建议/异常候选后台协程
 	plugins *plugin.Manager          // 运行时插件管理器：受限 Lua 脚本（事件落库后异步执行）
 
-	httpSrv    *http.Server // 数据面 HTTP 服务（明文）
-	httpsSrv   *http.Server // 数据面 HTTPS 服务：未启用 TLS 时为 nil
-	adminSrv   *http.Server // 控制面（管理后台）服务
-	httpV6Srv  *http.Server // 数据面 IPv6 HTTP 额外监听：未配置时为 nil
-	httpsV6Srv *http.Server // 数据面 IPv6 HTTPS 额外监听：未配置时为 nil
-	h3Srv      *http3.Server // 数据面 HTTP/3 (QUIC) 监听：未配置时为 nil
+	httpSrv    *http.Server   // 数据面 HTTP 服务（明文）
+	httpsSrv   *http.Server   // 数据面 HTTPS 服务：未启用 TLS 时为 nil
+	adminSrv   *http.Server   // 控制面（管理后台）服务
+	httpV6Srv  *http.Server   // 数据面 IPv6 HTTP 额外监听：未配置时为 nil
+	httpsV6Srv *http.Server   // 数据面 IPv6 HTTPS 额外监听：未配置时为 nil
+	h3Srv      *http3.Server  // 数据面 HTTP/3 (QUIC) 监听：未配置时为 nil
 	h3Conn     net.PacketConn // HTTP/3 的 UDP 监听句柄
-	detectSrv  *http.Server // 独立检测引擎服务（server.detect_listen 配置时启用）
+	detectSrv  *http.Server   // 独立检测引擎服务（server.detect_listen 配置时启用）
 
 	mu       sync.Mutex    // 保护 closed 标志的互斥锁
 	closed   bool          // 应用是否已（开始）关闭
@@ -938,7 +938,6 @@ func buildRenewSummary(rep acme.RenewReport) string {
 	}
 	return strings.Join(parts, "；")
 }
-
 
 // pluginBan 插件发起的封禁：白名单复查 → 落库 → 内存封禁表立即生效。
 // site 为空表示全局封禁；ttlSec<=0 表示永久。
