@@ -1188,9 +1188,12 @@ function Cmd-Uninstall {
 function Cmd-Ipv6 {
     Assert-Admin
     if (-not (Test-Path $GwConf)) { Die "还没安装：$GwConf 不存在" }
-    $lines = @(Get-Content $GwConf)
+    # 显式按 UTF-8 读：PS 5.1 对无 BOM 文件（如 deploy/config.example.yaml）默认按 ANSI 解码，
+    # 中文注释会变乱码并可能吞掉引号导致 YAML 校验失败
+    $lines = @(Get-Content $GwConf -Encoding utf8)
     if ($Ipv6Action -eq 'status') {
-        $has = @($lines | Where-Object { $_ -match '^\s*(listen_v6|tls_listen_v6):' })
+        # 示例配置带空值占位行（listen_v6: ""），只有填了非空地址才算已启用
+        $has = @($lines | Where-Object { $_ -match '^\s*(listen_v6|tls_listen_v6):\s*[''"]*[^\s''"#]' })
         if ($has.Count -gt 0) { $has | ForEach-Object { Write-Host "  $_" } } else { Write-Warn2 '未启用 IPv6 监听（可执行：.\install.ps1 ipv6 -Ipv6Action on）' }
         return
     }
@@ -1199,8 +1202,16 @@ function Cmd-Ipv6 {
     if ($Ipv6Action -eq 'on') {
         $hasV6 = @($lines | Where-Object { $_ -match '^\s*listen_v6:' }).Count -gt 0
         $hasTlsV6 = @($lines | Where-Object { $_ -match '^\s*tls_listen_v6:' }).Count -gt 0
+        $take443 = @($lines | Where-Object { $_ -match '^\s*tls_listen:\s*[''"]*[^\s''"#]' }).Count -gt 0
         $out = New-Object System.Collections.Generic.List[string]
         foreach ($l in $lines) {
+            # 已有的占位行（示例配置里的 listen_v6: ""）原地改写为真实地址，不重复插入
+            if ($l -match '^\s*listen_v6:') { $out.Add('  listen_v6: "[::]:80"'); continue }
+            if ($l -match '^\s*tls_listen_v6:') {
+                # 未接管 443 时保留原行（空占位），否则 gowaf -t 校验必失败
+                if ($take443) { $out.Add('  tls_listen_v6: "[::]:443"') } else { $out.Add($l) }
+                continue
+            }
             $out.Add($l)
             if ($l -match '^\s*listen:' -and -not $hasV6) { $out.Add('  listen_v6: "[::]:80"') }
             if ($l -match '^\s*tls_listen:' -and $l -notmatch '""' -and -not $hasTlsV6) { $out.Add('  tls_listen_v6: "[::]:443"') }

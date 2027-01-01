@@ -7,10 +7,16 @@
 server:
   listen: "127.0.0.1:8089"
   tls_listen: ""
+  # IPv6 额外监听（可选，空 = 只监听 IPv4）；tls_listen_v6 需 tls.enabled=true
+  listen_v6: ""                   # 如 "[::]:8089"
+  tls_listen_v6: ""               # 如 "[::]:8443"
+  # HTTP/3 (QUIC) UDP 监听（可选，空 = 不启用），需 tls.enabled=true
+  listen_h3: ""                   # 如 "127.0.0.1:8443"
   admin_listen: "127.0.0.1:8899"
   read_header_timeout: 5s
   read_timeout: 30s
   write_timeout: 0s
+  max_inflight: 0                 # 数据面全局在途请求上限，超过直接 503（Retry-After: 5）；0 = 不限
   idle_timeout: 90s
   max_header_bytes: 32768
   shutdown_timeout: 15s
@@ -26,6 +32,9 @@ server:
 
 tls:
   enabled: false
+  # mTLS 客户端证书（可选）：none（默认，不索要）/ require（要求客户端出示证书，须同时配置 client_ca_dir）
+  client_auth: "none"
+  client_ca_dir: ""               # 客户端 CA 证书目录（*.pem / *.crt），client_auth=require 时必填
 
 storage:
   dsn: "data/waf.db"

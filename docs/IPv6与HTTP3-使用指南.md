@@ -23,6 +23,7 @@ GoWAF 默认只监听 IPv4（不同发行版 `net.ipv6.bindv6only` 默认值不�
 
 实现细节：
 - 配置编辑幂等：已有 `listen_v6/tls_listen_v6` 则更新值，不重复插入；`tls_listen: ""`（未接管 443）时不写 `tls_listen_v6`；
+- 示例配置（`deploy/config.example.yaml` 等）自带空值占位行 `listen_v6: ""` / `tls_listen_v6: ""`，视为未启用：`ipv6 status` 只把非空值算作已开启，`ipv6 on` 会原地改写占位行；
 - 防火墙：Linux 按 `ufw`（`allow 80/tcp`，ufw 默认同时放行 v6）/`firewalld`（`--add-port`）/`ip6tables` 自适应；
   Windows 新增 `GoWAF-IPv6-TCP-80/443` 入站规则；
 - 回滚：`gowaf -t` 校验失败或 `[::1]:80` 无 HTTP 响应时自动恢复备份并重启；
