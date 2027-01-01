@@ -115,6 +115,9 @@ func NewRouter(o Options) *gin.Engine {
 			authed.GET("/cache/stats", h.CacheStats)
 			authed.GET("/cache/entries", h.CacheEntryList)
 			authed.GET("/nodes", h.NodeList)
+			// 运行时插件（受限 Lua 脚本）：列表与日志
+			authed.GET("/plugins", h.PluginList)
+			authed.GET("/plugins/logs", h.PluginLogs)
 			authed.GET("/upstreams/status", h.UpstreamStatus)
 
 			authed.GET("/intel/sources", h.IntelList)
@@ -271,6 +274,14 @@ func NewRouter(o Options) *gin.Engine {
 				w.PUT("/nodes/:id", middleware.RequirePerm(o.Store, "node:write"), h.NodeUpdate)
 				w.DELETE("/nodes/:id", middleware.RequirePerm(o.Store, "node:write"), h.NodeDelete)
 				w.POST("/nodes/token", middleware.RequirePerm(o.Store, "node:write"), h.NodeToken)
+
+				// 运行时插件：增删改 / 启停 / 测试 / 重载
+				w.POST("/plugins", middleware.RequirePerm(o.Store, "settings:write"), h.PluginCreate)
+				w.POST("/plugins/test", middleware.RequirePerm(o.Store, "settings:write"), h.PluginTest)
+				w.POST("/plugins/reload", middleware.RequirePerm(o.Store, "settings:write"), h.PluginReload)
+				w.PUT("/plugins/:id", middleware.RequirePerm(o.Store, "settings:write"), h.PluginUpdate)
+				w.PATCH("/plugins/:id/toggle", middleware.RequirePerm(o.Store, "settings:write"), h.PluginToggle)
+				w.DELETE("/plugins/:id", middleware.RequirePerm(o.Store, "settings:write"), h.PluginDelete)
 				w.PUT("/sites/:id/upstreams", middleware.RequirePerm(o.Store, "site:write"), h.SiteUpstreamSave)
 
 				w.PUT("/settings", middleware.RequirePerm(o.Store, "settings:write"), h.SettingsUpdate)

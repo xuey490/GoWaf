@@ -147,6 +147,9 @@ const (
 	KeySemXQueryScore    = "engine.sem.xquery_score"    // XQuery 注入命中加分
 	KeySemHttpoxyScore   = "engine.sem.httpoxy_score"   // HTTPoxy 头注入命中加分
 
+	// 运行时插件（受限 Lua 脚本，事件落库后异步执行）。
+	KeyPluginEnabled = "plugin.enabled" // 插件总开关（默认 true；关=停止投递事件）
+
 	// 响应体敏感信息过滤。
 	KeyRespFilterEnabled  = "respfilter.enabled"       // 总开关
 	KeyRespFilterMode     = "respfilter.mode"          // observe 只记录 / mask 脱敏

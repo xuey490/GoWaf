@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,7 @@ import (
 	"gowaf/internal/ja4"
 	"gowaf/internal/metrics"
 	"gowaf/internal/notify"
+	"gowaf/internal/plugin"
 	"gowaf/internal/proxy"
 	"gowaf/internal/rulesync"
 	"gowaf/internal/runtime"
@@ -53,6 +55,7 @@ type App struct {
 	handler *handler.Server          // 管理后台业务处理器：含 SSE 实时推送
 	tasks   *tasks.Runner            // 计划任务中心：备份、事件清理等定时任务
 	aiSvc   *ai.Service              // AI 安全助手：评估/建议/异常候选后台协程
+	plugins *plugin.Manager          // 运行时插件管理器：受限 Lua 脚本（事件落库后异步执行）
 
 	httpSrv    *http.Server // 数据面 HTTP 服务（明文）
 	httpsSrv   *http.Server // 数据面 HTTPS 服务：未启用 TLS 时为 nil
@@ -112,9 +115,26 @@ func New(cfg *config.Config, version string) (*App, error) {
 	// AI 安全助手（internal/ai）：主密钥不可用时返回降级实例，接口层给出未就绪提示
 	aiSvc := ai.New(ai.Deps{Cfg: cfg, Store: st, RT: rt})
 
+	// 运行时插件（internal/plugin）：首次启动写入示例（禁用态），事件落库后异步执行。
+	// 插件是旁路增强：永不进入数据面热路径，队列满直接丢弃。
+	if err := plugin.SeedExamples(st); err != nil {
+		log.Printf("[app] 写入示例插件失败: %v", err)
+	}
+	pluginMgr := plugin.New(st, plugin.Deps{
+		Ban:   func(ip, site, reason string, ttlSec int64) error { return pluginBan(st, rt, ip, site, reason, ttlSec) },
+		Unban: func(ip string) error { return pluginUnban(st, rt, ip) },
+	})
+	pluginMgr.Start()
+	if err := pluginMgr.Reload(); err != nil {
+		log.Printf("[app] 加载插件失败: %v", err)
+	}
 	rt.OnEventRecorded = func(ev model.Event) {
 		aiSvc.OfferEvent(ev)
+		if rt.SettingBool(runtime.KeyPluginEnabled, true) {
+			pluginMgr.Offer(ev)
+		}
 	}
+
 	// 计划任务中心：内置任务种子 + 调度循环在 Start 里启动
 	taskRunner := tasks.New(st, filepath.Join(cfg.BaseDir(), "backups"))
 	if err := taskRunner.EnsureSeeded(); err != nil {
@@ -149,6 +169,7 @@ func New(cfg *config.Config, version string) (*App, error) {
 		Reload:       rt.Reload,
 		Tasks:        taskRunner,
 		AIFS:         aiSvc,
+		Plugins:      pluginMgr,
 	})
 
 	// 拦截事件 → SSE 广播
@@ -171,6 +192,7 @@ func New(cfg *config.Config, version string) (*App, error) {
 		handler: h,
 		tasks:   taskRunner,
 		aiSvc:   aiSvc,
+		plugins: pluginMgr,
 		stopCh:  make(chan struct{}),
 	}
 
@@ -666,6 +688,9 @@ func (a *App) Shutdown(ctx context.Context) error {
 	a.stopOnce.Do(func() { close(a.stopCh) })
 	a.tasks.Stop()
 	a.aiSvc.Stop() // 等 AI 后台协程退出后再关库
+	if a.plugins != nil {
+		a.plugins.Stop()
+	}
 	// 通知器先停：它持有独立的发送协程，关库前必须收干净
 	if a.rt.Notify != nil {
 		a.rt.Notify.Stop()
@@ -863,4 +888,50 @@ func buildRenewSummary(rep acme.RenewReport) string {
 		parts = append(parts, "到期临近未续: "+strings.Join(rep.ExpiringSoon, ", "))
 	}
 	return strings.Join(parts, "；")
+}
+
+
+// pluginBan 插件发起的封禁：白名单复查 → 落库 → 内存封禁表立即生效。
+// site 为空表示全局封禁；ttlSec<=0 表示永久。
+func pluginBan(st *store.Store, rt *runtime.Runtime, ip, site, reason string, ttlSec int64) error {
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return fmt.Errorf("非法 IP: %s", ip)
+	}
+	if rt.IPList().IsWhitelisted(addr, site) || rt.IPList().IsWhitelistedAnywhere(addr) {
+		return fmt.Errorf("IP 在白名单中，拒绝封禁")
+	}
+	scope := "global"
+	if site != "" {
+		scope = "site"
+	}
+	now := store.NowMS()
+	expires := int64(0)
+	if ttlSec > 0 {
+		expires = now + ttlSec*1000
+	}
+	if len(reason) > 255 {
+		reason = reason[:255]
+	}
+	row := model.Ban{IP: ip, Reason: reason, Source: "plugin", Scope: scope, Site: site,
+		HitCount: 1, CreatedAt: now, ExpiresAt: expires}
+	if err := st.Gorm().Create(&row).Error; err != nil {
+		return err
+	}
+	rt.Bans.Ban(ip, site, expires)
+	metrics.BannedGauge.Set(float64(rt.Bans.Size()))
+	return nil
+}
+
+// pluginUnban 插件解封：释放该 IP 未释放的封禁记录并移除内存封禁。
+func pluginUnban(st *store.Store, rt *runtime.Runtime, ip string) error {
+	if _, err := netip.ParseAddr(strings.TrimSpace(ip)); err != nil {
+		return fmt.Errorf("非法 IP: %s", ip)
+	}
+	if err := st.Gorm().Model(&model.Ban{}).Where("ip = ? AND released_at = 0", ip).
+		Update("released_at", store.NowMS()).Error; err != nil {
+		return err
+	}
+	rt.Bans.Unban(ip, "")
+	return nil
 }

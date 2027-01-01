@@ -15,6 +15,7 @@ import (
 	"gowaf/internal/admin/response"
 	"gowaf/internal/ai"
 	"gowaf/internal/config"
+	"gowaf/internal/plugin"
 	"gowaf/internal/runtime"
 	"gowaf/internal/store"
 	"gowaf/internal/store/model"
@@ -111,6 +112,8 @@ type Deps struct {
 	Tasks *tasks.Runner // 计划任务调度运行器
 	// AIFS AI 安全助手服务：nil 表示未装配（AI 相关接口返回未就绪）。
 	AIFS *ai.Service
+	// Plugins 运行时插件管理器：nil 表示未装配（插件接口返回空/未就绪）。
+	Plugins *plugin.Manager
 }
 
 // Server 承载所有 HTTP 处理器，内嵌 Deps 获得全部依赖。
