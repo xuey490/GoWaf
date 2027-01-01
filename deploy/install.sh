@@ -16,6 +16,7 @@
 #   ./install.sh cloudflare on|off|update|status   # Cloudflare 回源 IP 识别
 #   ./install.sh console open [--ip 1.2.3.4|all] [--hours 2]   # 临时对外暴露控制台
 #   ./install.sh console close|status              # 立刻收回 / 查看当前状态
+#   ./install.sh ipv6 on|off|status                # 一键开启/关闭 IPv6 监听（配置+防火墙+回环自检）
 #   ./install.sh rollback             # 还原引擎配置并停用 gowaf
 #   ./install.sh uninstall            # 彻底卸载（含配置与数据，会二次确认）
 #   ./install.sh doctor               # 只体检，不改任何东西
@@ -2518,6 +2519,108 @@ console_status() {
   fi
 }
 
+# ---------------------------------------------------------------- IPv6 一键开关
+# 背景：GoWAF 默认只监听 IPv4（不同发行版 v6only 默认值不同，盲目绑 :: 可能抢端口）。
+# 本命令把 server.listen_v6 / tls_listen_v6 写入配置、放行 IPv6 防火墙、重启并做
+# [::1] 回环自检；自检失败自动回滚。引擎 vhost 的 [::] 监听在 install 时已注释。
+
+IPV6_ACTION="status"
+
+# ipv6_conf_edit <conf> <on|off>：增删 server.listen_v6 / tls_listen_v6（纯文本编辑，可单测）。
+ipv6_conf_edit() {
+  local conf=$1 mode=$2 tmp
+  tmp=$(mktemp)
+  if [[ $mode == on ]]; then
+    awk '
+      BEGIN{has_v6=0;has_tls_v6=0}
+      /^  listen_v6:/{has_v6=1}
+      /^  tls_listen_v6:/{has_tls_v6=1}
+      {lines[NR]=$0}
+      END{
+        for(i=1;i<=NR;i++){
+          print lines[i]
+          if(lines[i] ~ /^  listen:/ && !has_v6) print "  listen_v6: \"[::]:80\""
+          if(lines[i] ~ /^  tls_listen:/ && lines[i] !~ /""/ && !has_tls_v6) print "  tls_listen_v6: \"[::]:443\""
+        }
+      }' "$conf" > "$tmp"
+    sed -i -E 's#^  listen_v6:.*#  listen_v6: "[::]:80"#; s#^  tls_listen_v6:.*#  tls_listen_v6: "[::]:443"#' "$tmp"
+  else
+    awk '!/^  (listen_v6|tls_listen_v6):/' "$conf" > "$tmp"
+  fi
+  cat "$tmp" > "$conf"
+  rm -f "$tmp"
+}
+
+# fw_allow_v6 <port>：放行 IPv6 入站 TCP 端口（ufw/firewalld/ip6tables 自适应）。
+fw_allow_v6() {
+  local port=$1
+  case $(fw_engine) in
+    ufw)
+      if ufw status 2>/dev/null | grep -qi '^Status: active'; then
+        ufw allow "${port}/tcp" >/dev/null 2>&1 || true
+      fi ;;
+    firewalld)
+      firewall-cmd -q --permanent --add-port="${port}/tcp" >/dev/null 2>&1 || true
+      firewall-cmd -q --reload >/dev/null 2>&1 || true ;;
+    iptables)
+      if command -v ip6tables >/dev/null 2>&1; then
+        ip6tables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null \
+          || ip6tables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT 2>/dev/null \
+          || warn "ip6tables 放行失败（$port），请手动放行"
+      fi ;;
+  esac
+}
+
+cmd_ipv6() {
+  local conf=$GW_CONF
+  [[ -f $conf ]] || die "还没安装：${conf} 不存在"
+  case "$IPV6_ACTION" in
+    status)
+      info "IPv6 内核支持：$([[ -f /proc/net/if_inet6 ]] && echo 已启用 || echo 未启用)"
+      info "net.ipv6.bindv6only=$(sysctl -n net.ipv6.bindv6only 2>/dev/null || echo unknown)"
+      if grep -E '^  (listen_v6|tls_listen_v6):' "$conf" 2>/dev/null; then :; else warn "配置中未启用 IPv6 监听（可执行：install.sh ipv6 on）"; fi
+      if command -v curl >/dev/null 2>&1; then
+        local code; code=$(curl -6 -s -o /dev/null -w '%{http_code}' --max-time 3 "http://[::1]:80/" 2>/dev/null || true)
+        info "IPv6 回环自检 http://[::1]:80/ → HTTP ${code:-000}"
+      fi ;;
+    on)
+      [[ -f /proc/net/if_inet6 ]] || die "内核未启用 IPv6（/proc/net/if_inet6 不存在）"
+      local bak="${conf}.ipv6.bak" code
+      cp -p "$conf" "$bak"
+      ipv6_conf_edit "$conf" on
+      if ! "$GW_BIN" -t -c "$conf" >/dev/null 2>&1; then
+        cp -p "$bak" "$conf"
+        die "IPv6 配置校验失败，已回滚"
+      fi
+      fw_allow_v6 80
+      if grep -qE '^  tls_listen: ".*:443"' "$conf"; then fw_allow_v6 443; fi
+      svc_restart
+      if command -v curl >/dev/null 2>&1; then
+        code=$(curl -6 -s -o /dev/null -w '%{http_code}' --max-time 5 "http://[::1]:80/" 2>/dev/null || true)
+        if [[ -z $code || $code == 000 ]]; then
+          cp -p "$bak" "$conf"
+          svc_restart
+          die "IPv6 回环自检失败（[::1]:80 无响应），已回滚配置"
+        fi
+        ok "IPv6 已开启并通过回环自检（HTTP ${code}）"
+      else
+        ok "IPv6 已开启（未安装 curl，跳过回环自检）"
+      fi
+      info "提醒：如引擎 vhost 仍保留 listen [::]:80/443，请注释掉以免与 WAF 抢端口" ;;
+    off)
+      local bak="${conf}.ipv6.bak"
+      cp -p "$conf" "$bak"
+      ipv6_conf_edit "$conf" off
+      if ! "$GW_BIN" -t -c "$conf" >/dev/null 2>&1; then
+        cp -p "$bak" "$conf"
+        die "配置校验失败，已回滚"
+      fi
+      svc_restart
+      ok "IPv6 监听已关闭（引擎配置未改动）" ;;
+    *) die "未知 ipv6 动作：${IPV6_ACTION}（on|off|status）" ;;
+  esac
+}
+
 cmd_console() {
   need_root
   case ${CONSOLE_ACTION:-status} in
@@ -2923,6 +3026,10 @@ main() {
     CONSOLE_ACTION=$1
     shift
   fi
+  if [[ $cmd == "ipv6" && $# -gt 0 && $1 != --* ]]; then
+    IPV6_ACTION=$1
+    shift
+  fi
 
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -2952,6 +3059,7 @@ main() {
     protect)   switch_mode protect ;;
     cloudflare) cmd_cloudflare ;;
     console)   cmd_console ;;
+    ipv6)      cmd_ipv6 ;;
     resync)    cmd_resync ;;
     rollback)  do_rollback ;;
     uninstall) do_uninstall ;;

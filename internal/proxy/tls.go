@@ -267,6 +267,14 @@ func (m *CertManager) TLSConfig() *tls.Config {
 	return cfg
 }
 
+// HTTP3TLSConfig 返回 HTTP/3（QUIC）用的 TLS 配置：复用同一证书回调与套件，
+// 但 ALPN 只保留 h3（QUIC 不允许 h2/http/1.1 协商）。
+func (m *CertManager) HTTP3TLSConfig() *tls.Config {
+	cfg := m.TLSConfig()
+	cfg.NextProtos = []string{"h3"}
+	return cfg
+}
+
 // HSTS 报告是否启用 HSTS 响应头。
 // 无参数；返回 bool：取自 TLS 配置的 hsts 项，edge 层据此决定是否加 Strict-Transport-Security。
 func (m *CertManager) HSTS() bool { return m.hsts }

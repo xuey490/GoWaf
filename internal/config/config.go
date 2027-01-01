@@ -87,6 +87,10 @@ type Server struct {
 	// 强行绑定 "::" 可能与已有 v4 监听冲突，导致老部署升级后启动失败。
 	ListenV6    string `yaml:"listen_v6"`     // 数据面 IPv6 HTTP 额外监听地址，空=不启用
 	TLSListenV6 string `yaml:"tls_listen_v6"` // 数据面 IPv6 HTTPS 额外监听地址，空=不启用
+	// ListenH3 是可选 HTTP/3（QUIC）监听地址（UDP，如 "0.0.0.0:443"），空=不启用。
+	// 要求 tls.enabled=true（QUIC 强制 TLS1.3），复用同一套证书；启用后 HTTPS
+	// 响应自动带 Alt-Svc 头通告 h3 端口。默认关闭，不影响既有 TCP 监听。
+	ListenH3 string `yaml:"listen_h3"` // 数据面 HTTP/3 (QUIC) UDP 监听地址，空=不启用
 	AdminListen string `yaml:"admin_listen"`  // 控制面监听地址，默认只绑回环 127.0.0.1:8899
 	// DetectListen 独立检测引擎监听地址（如 "127.0.0.1:8020"），空=不启用。
 	// 启用后外部网关（Nginx/Kong/Traefik/Ingress）可经 /detect、/check 调用
@@ -467,6 +471,14 @@ func (c *Config) Validate() error {
 	if c.Server.ListenV6 != "" {
 		if _, port, err := net.SplitHostPort(c.Server.ListenV6); err != nil || port == "" {
 			errs = append(errs, fmt.Sprintf("server.listen_v6 非法: %q", c.Server.ListenV6))
+		}
+	}
+	if c.Server.ListenH3 != "" {
+		if _, port, err := net.SplitHostPort(c.Server.ListenH3); err != nil || port == "" {
+			errs = append(errs, fmt.Sprintf("server.listen_h3 非法: %q", c.Server.ListenH3))
+		}
+		if !c.TLS.Enabled {
+			errs = append(errs, "server.listen_h3 已配置但 tls.enabled=false（QUIC 强制 TLS1.3）")
 		}
 	}
 	if c.Server.TLSListenV6 != "" {
