@@ -10,12 +10,14 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gowaf/internal/admin"
@@ -156,23 +158,30 @@ func New(cfg *config.Config, version string) (*App, error) {
 
 	// 数据面
 	edgeHandler := edge.New(rt)
+	// 全局在途请求上限（server.max_inflight）：包在数据面 Handler 最外层，
+	// 四个数据面监听（HTTP/HTTPS/IPv6）共用同一份原子计数；控制面与检测
+	// 引擎不受限。0=关闭，保持与升级前完全一致的行为。
+	var dataPlaneHandler http.Handler = edgeHandler
+	if cfg.Server.MaxInflight > 0 {
+		dataPlaneHandler = maxInflightMiddleware(int64(cfg.Server.MaxInflight), edgeHandler)
+	}
 	a.httpSrv = &http.Server{
 		Addr:              cfg.Server.Listen,
-		Handler:           edgeHandler,
+		Handler:           dataPlaneHandler,
 		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout.Duration(),
-		ReadTimeout:       cfg.Server.ReadTimeout.Duration(),
-		WriteTimeout:      cfg.Server.WriteTimeout.Duration(),
+		ReadTimeout:       cfg.Server.DataReadTimeout(),
+		WriteTimeout:      cfg.Server.DataWriteTimeout(),
 		IdleTimeout:       cfg.Server.IdleTimeout.Duration(),
 		MaxHeaderBytes:    cfg.Server.MaxHeaderBytes,
 	}
 	newDataServer := func(addr string, tlsCfg *tls.Config) *http.Server {
 		return &http.Server{
 			Addr:              addr,
-			Handler:           edgeHandler,
+			Handler:           dataPlaneHandler,
 			TLSConfig:         tlsCfg,
 			ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout.Duration(),
-			ReadTimeout:       cfg.Server.ReadTimeout.Duration(),
-			WriteTimeout:      cfg.Server.WriteTimeout.Duration(),
+			ReadTimeout:       cfg.Server.DataReadTimeout(),
+			WriteTimeout:      cfg.Server.DataWriteTimeout(),
 			IdleTimeout:       cfg.Server.IdleTimeout.Duration(),
 			MaxHeaderBytes:    cfg.Server.MaxHeaderBytes,
 		}
@@ -668,4 +677,26 @@ func (a *App) Shutdown(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// maxInflightMiddleware 全局在途请求上限中间件：原子计数当前在途请求数，
+// 超过上限直接返回 503（Retry-After: 5），用简洁内置文案——此时后端与
+// 检测引擎都已是瓶颈，再拼 HTML 页面只会放大压力。计数在请求入口 +1、
+// 返回前 -1（defer 保证 panic 路径也不泄漏）。
+// 参数 max：在途请求上限；参数 next：数据面 Handler。
+// 返回 http.Handler：包装后的处理器。
+func maxInflightMiddleware(max int64, next http.Handler) http.Handler {
+	var inflight int64 // 当前在途请求数（原子读写，多监听共享一份）
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt64(&inflight, 1)
+		defer atomic.AddInt64(&inflight, -1)
+		if max > 0 && n > max {
+			w.Header().Set("Retry-After", "5")
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, "服务繁忙，请稍后重试")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

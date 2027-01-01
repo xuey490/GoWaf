@@ -35,9 +35,10 @@ const maxFailoverAttempts = 3
 // 为什么按上游组合缓存而不是每次新建：ReverseProxy 内部持有 Transport，
 // 每次新建等于每次重建连接池，keep-alive 完全失效，延迟会翻倍。
 type Upstreams struct {
-	mu        sync.RWMutex             // 保护 m，转发高并发读、路由重建时写
-	m         map[string]*siteUpstream // key: 站点 ID + 上游地址组合
-	transport *http.Transport          // 全局共享连接池：按 host 自动分桶
+	mu          sync.RWMutex             // 保护 m，转发高并发读、路由重建时写
+	m           map[string]*siteUpstream // key: 站点 ID + 上游地址组合
+	transport   *http.Transport          // 全局共享连接池：按 host 自动分桶（h1；也兜底 h2 目标降级）
+	h2Transport *http.Transport          // h2 目标专用连接池（ForceAttemptHTTP2）；WS 升级不走它
 }
 
 // DefaultRespHeaderTimeout 上游响应头超时：超过该时长未收到响应头即按转发失败处理
@@ -75,21 +76,38 @@ type TargetStatus struct {
 // NewUpstreams 创建空的代理缓存。
 // 无参数；返回 *Upstreams：供 edge 层在转发时调用 Get 取代理实例。
 func NewUpstreams() *Upstreams {
+	dialer := &net.Dialer{
+		Timeout:   5 * time.Second,  // 建连超时：上游挂了尽快失败
+		KeepAlive: 30 * time.Second, // TCP keepalive 探测间隔
+	}
+	base := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		MaxIdleConns:          512, // 全局空闲连接上限
+		MaxIdleConnsPerHost:   256, // 单上游空闲连接上限，扛站点突发流量
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		ForceAttemptHTTP2:     false, // 默认 h1：避免 h2 与 WebSocket upgrade 冲突
+		// 响应头超时：上游挂起时尽快失败并触发 failover/被动熔断；
+		// 只覆盖「发请求→收响应头」窗口，不影响 SSE 等长响应。
+		ResponseHeaderTimeout: DefaultRespHeaderTimeout,
+	}
+	h2 := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dialer.DialContext,
+		MaxIdleConns:          512,
+		MaxIdleConnsPerHost:   256,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: time.Second,
+		ForceAttemptHTTP2:     true, // gRPC/h2c 后端走这里（目标 http2=1 时选用）
+		ResponseHeaderTimeout: DefaultRespHeaderTimeout,
+	}
 	return &Upstreams{
-		m: make(map[string]*siteUpstream),
-		transport: &http.Transport{
-			Proxy: http.ProxyFromEnvironment,
-			DialContext: (&net.Dialer{
-				Timeout:   5 * time.Second,  // 建连超时：上游挂了尽快失败
-				KeepAlive: 30 * time.Second, // TCP keepalive 探测间隔
-			}).DialContext,
-			MaxIdleConns:          512, // 全局空闲连接上限
-			MaxIdleConnsPerHost:   256, // 单上游空闲连接上限，扛站点突发流量
-			IdleConnTimeout:       90 * time.Second,
-			TLSHandshakeTimeout:   5 * time.Second,
-			ExpectContinueTimeout: time.Second,
-			ForceAttemptHTTP2:     false, // 后端统一走 HTTP/1.1，避免 h2 与 upgrade 冲突
-		},
+		m:           make(map[string]*siteUpstream),
+		transport:   base,
+		h2Transport: h2,
 	}
 }
 
@@ -123,7 +141,7 @@ func (u *Upstreams) Get(route *Route) http.Handler {
 	}
 
 	rp := &httputil.ReverseProxy{
-		Transport:     &failoverTransport{base: u.transport, targets: targets},
+		Transport:     &failoverTransport{base: u.transport, h2base: u.h2Transport, targets: targets},
 		FlushInterval: -1, // 立即刷出：SSE / 流式响应必须
 		// Rewrite 在转发前改写出站请求；实际目标由 failoverTransport 按健康度切换
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -183,7 +201,8 @@ func routeUpstreamKey(route *Route) string {
 // 只在请求体可重放（无 body 或带 GetBody）时重试；大文件/流式上传不换目标，
 // 避免读到一半的 body 被重复发送。
 type failoverTransport struct {
-	base    http.RoundTripper
+	base    http.RoundTripper // h1 连接池（默认）
+	h2base  http.RoundTripper // h2 连接池：目标 http2=1 且非 WS 升级时选用
 	targets []*Target
 }
 
@@ -213,11 +232,21 @@ func (t *failoverTransport) RoundTrip(req *http.Request) (*http.Response, error)
 			}
 			out.Body = body
 		}
-		resp, err := t.base.RoundTrip(out)
+		// 按目标选连接池：http2=1 的 https 目标走 h2；WS 升级请求永远走 h1
+		tr := t.base
+		if target.HTTP2 && target.URL.Scheme == "https" && !isWebSocketUpgrade(req) {
+			tr = t.h2base
+		}
+		resp, err := tr.RoundTrip(out)
 		if err == nil {
 			return resp, nil
 		}
 		lastErr = err
+		// 被动熔断：网络层失败（非客户端主动断开）时把该目标踢出选择窗口，
+		// 避免故障期间每个请求都盲试 3 个目标各付一次建连超时。
+		if req.Context().Err() == nil && !isClientGone(err) {
+			target.markUnhealthy()
+		}
 		if !replayable {
 			break
 		}
@@ -237,12 +266,12 @@ func targetOrder(targets []*Target) []*Target {
 	all := append([]*Target(nil), targets...)
 	healthy := make([]*Target, 0, len(all))
 	for _, t := range all {
-		if t.Healthy.Load() {
+		if t.available() {
 			healthy = append(healthy, t)
 		}
 	}
 	if len(healthy) == 0 {
-		healthy = all
+		healthy = all // fail-open：全部被熔断/不健康时照旧参与，避免误判放大成全站 502
 	}
 	sort.SliceStable(healthy, func(i, j int) bool {
 		return healthy[i].Priority < healthy[j].Priority
@@ -325,11 +354,18 @@ func (u *Upstreams) CheckHealth(ctx context.Context) {
 }
 
 // probeTarget 探测单个上游地址。
+// 路径取 target.ProbePath（空=上游根路径），判定取 ProbeCodes 白名单
+// （空=沿用 <500 即健康的宽口径）。
 func probeTarget(ctx context.Context, client *http.Client, t *Target) bool {
 	if t == nil || t.URL == nil {
 		return false
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, t.URL.String(), nil)
+	u := *t.URL
+	if p := t.ProbePath; p != "" && strings.HasPrefix(p, "/") {
+		u.Path = p
+		u.RawQuery = "" // 探测路径不透传查询串，避免缓存/副作用干扰
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u.String(), nil)
 	if err != nil {
 		return false
 	}
@@ -338,7 +374,15 @@ func probeTarget(ctx context.Context, client *http.Client, t *Target) bool {
 		return false
 	}
 	_ = resp.Body.Close()
-	return resp.StatusCode < 500
+	if len(t.ProbeCodes) == 0 {
+		return resp.StatusCode < 500
+	}
+	for _, c := range t.ProbeCodes {
+		if resp.StatusCode == c {
+			return true
+		}
+	}
+	return false
 }
 
 // RunHealthChecks 周期执行健康检查，直到上下文取消。
@@ -428,6 +472,11 @@ display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
 h1{font-size:22px;margin:0 0 8px}p{color:#64748B;margin:0}</style></head>
 <body><div class="box"><h1>502 服务暂时不可用</h1>
 <p>上游服务无响应，请稍后重试。</p></div></body></html>`
+
+// isWebSocketUpgrade 判断请求是否为 WebSocket 升级（Upgrade 头含 websocket）。
+func isWebSocketUpgrade(req *http.Request) bool {
+	return strings.Contains(strings.ToLower(req.Header.Get("Upgrade")), "websocket")
+}
 
 // renderBadGateway 渲染 502 页：站点配置了自定义模板（page.error502_html，
 // 经 SetBadGatewayTemplate 注入）且合法（≤4096 字节）时渲染模板，否则回内置页。
