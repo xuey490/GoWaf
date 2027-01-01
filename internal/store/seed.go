@@ -36,6 +36,7 @@ type builtinRule struct {
 var AllButtons = []string{
 	"ip:ban", "rule:write", "rule:delete", "site:write", "settings:write", "audit:read",
 	"policy:write", "bot:write", "cache:write", "node:write", "user:write",
+	"ai:manage", "ai:operate",
 }
 
 // HashPassword 用 bcrypt 生成口令哈希，cost 固定为 12。

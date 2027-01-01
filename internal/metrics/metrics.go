@@ -187,6 +187,26 @@ var (
 		Name: "waf_cache_entries",
 		Help: "页面缓存当前对象数量",
 	})
+
+	// ===== AI 助手（internal/ai）=====
+
+	// AIRequestsTotal AI 厂商请求计数（按服务商/模型）。
+	AIRequestsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_ai_requests_total",
+		Help: "AI 厂商请求总数",
+	}, []string{"provider", "model"})
+
+	// AIAssessmentsTotal 事件评估计数（按结论/来源）。
+	AIAssessmentsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_ai_assessments_total",
+		Help: "AI 事件评估总数",
+	}, []string{"verdict", "source"})
+
+	// AIAutoBansTotal 自动接管封禁计数（按攻击类别）。
+	AIAutoBansTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_ai_auto_bans_total",
+		Help: "AI 自动接管封禁总数",
+	}, []string{"attack_type"})
 )
 
 // CacheObservers 把缓存事件接到 Prometheus 指标的观测回调集合，

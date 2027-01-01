@@ -351,6 +351,9 @@ type Runtime struct {
 	cache atomic.Pointer[map[string]string] // 设置键值快照：Reload 时整体替换
 
 	OnEvent func(model.Event) // 事件回调，由 app 注入：把拦截事件推给 SSE 订阅者
+	// OnEventRecorded 落库事件回调（含 pass 动作）：由 app 注入为 AI 异常候选
+	// 探测器的非阻塞入口；数据面只做一次投递，满队列即丢，绝不阻塞热路径。
+	OnEventRecorded func(model.Event)
 }
 
 // New 构建运行时并装配各共享组件；不启动后台协程（定期 Reload、清理、告警等由 app 层负责）。
