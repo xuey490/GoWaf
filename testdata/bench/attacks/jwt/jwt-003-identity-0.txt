@@ -1,0 +1,4 @@
+GET /a?url=eyJhbGciOiJub25lIn0.eyJhZG1pbiI6dHJ1ZX0.sig HTTP/1.1
+Host: demo.example.com
+Connection: close
+

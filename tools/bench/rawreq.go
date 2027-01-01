@@ -10,15 +10,15 @@ import (
 // 不用 net/http.ReadRequest：走私类样本（TE/CL 并存、重复 CL）会被标准库
 // 规范化或拒绝，跑分器必须原样保留头组合才能测到 sem-smugg。
 type parsedReq struct {
-	Method  string
-	Path    string
+	Method   string
+	Path     string
 	RawQuery string
-	Host    string
-	UA      string
-	Referer string
-	Cookies string
-	Body    string
-	others  []headerLine // 其余全部头（含重复头），按出现顺序
+	Host     string
+	UA       string
+	Referer  string
+	Cookies  string
+	Body     string
+	others   []headerLine // 其余全部头（含重复头），按出现顺序
 }
 
 // headerLine 原样保留的一条头。

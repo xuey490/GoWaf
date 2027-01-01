@@ -1,0 +1,4 @@
+GET /a?token=%3Ddde|\u0027%20/C%20calc\u0027!A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

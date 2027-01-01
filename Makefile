@@ -26,6 +26,7 @@ export CGO_ENABLED = 0
 
 .PHONY: help
 help:
+	@echo "make bench      - 检测质量回归：全量样本库跑分 + 门禁卡点（召回/误报）"
 	@echo "make build      - 构建本机二进制到 bin/$(APP)（直接用已提交的 internal/web/dist）"
 	@echo "make build-all  - 交叉编译 linux/amd64 + linux/arm64 + windows/amd64"
 	@echo "make package    - 交叉编译 linux/amd64 并打成 dist/gowaf-deploy-*.tar.gz"
@@ -87,6 +88,13 @@ build-all: check-web
 .PHONY: test
 test:
 	go test ./...
+
+# 检测质量回归：跑全量样本库并按门禁卡点（召回 <80% 或误报 >0.1% 即失败）。
+# 报告随 -report 更新到 testdata/bench/report.json，随 PR 一并提交。
+.PHONY: bench
+bench:
+	go run ./tools/bench -dir testdata/bench -threshold 30 \
+		-report testdata/bench/report.json -min-recall 0.80 -max-fp 0.001
 
 # 一键升级内嵌 OWASP CRS：拉依赖 → tidy → 全量测试 → 交叉编译。
 # 用法：

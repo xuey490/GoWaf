@@ -1,0 +1,4 @@
+GET /a?redirect=doc(\u0027users.xml\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

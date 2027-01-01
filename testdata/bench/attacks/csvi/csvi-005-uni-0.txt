@@ -1,0 +1,4 @@
+GET /a?name=%3Dhyperlink(\u0022http://evil.tld\u0022,\u0022click\u0022) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

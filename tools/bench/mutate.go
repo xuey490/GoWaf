@@ -52,7 +52,7 @@ func mutEncAll(p string, _ int) string {
 	var b strings.Builder
 	for i := 0; i < len(p); i++ {
 		b.WriteString("%")
-		b.WriteString(strings.ToUpper(hex2(p[i]>>4)))
+		b.WriteString(strings.ToUpper(hex2(p[i] >> 4)))
 		b.WriteString(hex2(p[i] & 0xF))
 	}
 	return b.String()

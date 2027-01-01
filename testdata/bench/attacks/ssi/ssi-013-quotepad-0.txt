@@ -1,0 +1,4 @@
+GET /a?token='<!--%23if%20expr%3D"1"-->' HTTP/1.1
+Host: demo.example.com
+Connection: close
+

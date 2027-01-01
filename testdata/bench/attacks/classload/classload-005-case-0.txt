@@ -1,0 +1,4 @@
+GET /a?name=cLaSs.ClAsSlOaDeR.rEsOuRcEs[0]%3DX HTTP/1.1
+Host: demo.example.com
+Connection: close
+

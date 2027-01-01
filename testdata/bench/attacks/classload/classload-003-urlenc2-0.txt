@@ -1,0 +1,4 @@
+GET /a?url=class.module.classLoader.resources.context.parent.pipeline.first.prefix%253Dtomcatwar HTTP/1.1
+Host: demo.example.com
+Connection: close
+

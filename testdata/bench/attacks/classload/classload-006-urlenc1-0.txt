@@ -1,0 +1,4 @@
+GET /a?redirect=getClass%28%29.getClassLoader%28%29 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

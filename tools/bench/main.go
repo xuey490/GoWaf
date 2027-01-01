@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,7 +36,22 @@ func main() {
 	reportPath := flag.String("report", "", "输出 report.json 的路径（空则不写文件）")
 	detail := flag.Int("detail", 800, "报告里保留的失败样本明细上限")
 	probe := flag.String("probe", "", "只跑单个样本文件并打印全部命中（调误报用）")
+	minRecall := flag.Float64("min-recall", 0, "召回率门禁（0=不启用）：低于该值以退出码 1 失败（CI 回归卡点用）")
+	maxFP := flag.Float64("max-fp", 0, "误报率门禁（0=不启用）：高于该值以退出码 1 失败")
+	paranoia := flag.Int("paranoia", 1, "CRS 偏执级别（1~4）：外部基线可对比不同 PL 的召回/误报")
+	ftwSrc := flag.String("ftw-src", "", "go-ftw/CRS 回归测试 YAML 目录：转换为 bench 样本后退出")
+	ftwOut := flag.String("ftw-out", "testdata/bench-external", "外部样本输出目录")
 	flag.Parse()
+
+	if *ftwSrc != "" {
+		att, ben, skip, err := convertFTW(*ftwSrc, *ftwOut)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "ftw 转换失败:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("ftw 转换完成：攻击样本 %d、良性样本 %d、跳过 %d → %s\n", att, ben, skip, *ftwOut)
+		return
+	}
 
 	if *probe != "" {
 		probeFile(*probe)
@@ -50,12 +66,21 @@ func main() {
 		return
 	}
 
-	rep, err := runBench(*dir, *threshold, *detail)
+	rep, err := runBench(*dir, *threshold, *detail, *paranoia)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "跑分失败:", err)
 		os.Exit(1)
 	}
 	printReport(rep)
+	// CI 回归卡点：召回不达标 / 误报超标时以非零退出码失败。
+	if *minRecall > 0 && rep.Recall < *minRecall {
+		fmt.Fprintf(os.Stderr, "[bench] 召回率 %.2f%% 低于门禁 %.2f%%\n", rep.Recall*100, *minRecall*100)
+		os.Exit(1)
+	}
+	if *maxFP > 0 && rep.FPRate > *maxFP {
+		fmt.Fprintf(os.Stderr, "[bench] 误报率 %.3f%% 高于门禁 %.3f%%\n", rep.FPRate*100, *maxFP*100)
+		os.Exit(1)
+	}
 	if *reportPath != "" {
 		data, _ := json.MarshalIndent(rep, "", "  ")
 		if err := os.WriteFile(*reportPath, data, 0o644); err != nil {
@@ -78,7 +103,10 @@ type benchEngines struct {
 // newBenchEngines 装配引擎：规则从 builtin.yaml 加载（与线上种子同一份 YAML），
 // 其余三个通道用默认分值，CRS 闸门用线上默认参数（prescreen 关、
 // skip_static/body_text_only/safe_datauri 开）。任何一步失败都直接报错退出。
-func newBenchEngines() (*benchEngines, error) {
+func newBenchEngines(paranoia int) (*benchEngines, error) {
+	if paranoia < 1 || paranoia > 4 {
+		paranoia = 1
+	}
 	rules := detect.NewEngine(60, 30, "protect")
 	rulesPath, err := findRulesYaml()
 	if err != nil {
@@ -91,7 +119,7 @@ func newBenchEngines() (*benchEngines, error) {
 	if err := rules.Reload(rows); err != nil {
 		return nil, fmt.Errorf("加载自研规则: %w", err)
 	}
-	crs, err := detect.NewCRSEngine(detect.CRSOptions{Mode: "block", Paranoia: 1})
+	crs, err := detect.NewCRSEngine(detect.CRSOptions{Mode: "block", Paranoia: paranoia})
 	if err != nil {
 		return nil, fmt.Errorf("装配 CRS: %w", err)
 	}
@@ -180,9 +208,9 @@ func loadBuiltinRules(path string) ([]model.Rule, error) {
 
 // catStat 逐类统计。
 type catStat struct {
-	Category string `json:"category"`
-	Total    int    `json:"total"`
-	Detected int    `json:"detected"`
+	Category string  `json:"category"`
+	Total    int     `json:"total"`
+	Detected int     `json:"detected"`
 	Rate     float64 `json:"rate"`
 }
 
@@ -201,9 +229,16 @@ type benchReport struct {
 	Failures    []benchFailure `json:"failures"`
 	// FPExamples 误报样本明细（独立于攻击失败清单，cap 400）；FPRuleCounts
 	// 是全部误报的规则命中聚合——调优误报从这里入手。
-	FPExamples   []benchFailure  `json:"fpExamples,omitempty"`
-	FPRuleCounts map[string]int  `json:"fpRuleCounts,omitempty"`
-	FPCatCounts  map[string]int  `json:"fpFamilyCounts,omitempty"`
+	FPExamples   []benchFailure `json:"fpExamples,omitempty"`
+	FPRuleCounts map[string]int `json:"fpRuleCounts,omitempty"`
+	FPCatCounts  map[string]int `json:"fpFamilyCounts,omitempty"`
+	// 外部基线（CRS 官方回归集）的规则级指标：期望规则是否命中、禁止规则是否误触发。
+	// 仅当样本目录存在 meta.jsonl（由 -ftw-src 转换生成）时输出。
+	RuleSamples       int     `json:"ruleSamples,omitempty"`
+	RuleHit           int     `json:"ruleHit,omitempty"`
+	RuleRecall        float64 `json:"ruleRecall,omitempty"`
+	NoExpectSamples   int     `json:"noExpectSamples,omitempty"`
+	NoExpectTriggered int     `json:"noExpectTriggered,omitempty"`
 }
 
 // benchFailure 一条未检出的攻击样本（回归清单：修判定式就从这里下手）。
@@ -216,8 +251,8 @@ type benchFailure struct {
 }
 
 // runBench 遍历样本库逐条跑四引擎，产出报告。
-func runBench(dir string, threshold, detailLimit int) (*benchReport, error) {
-	eng, err := newBenchEngines()
+func runBench(dir string, threshold, detailLimit, paranoia int) (*benchReport, error) {
+	eng, err := newBenchEngines(paranoia)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +265,34 @@ func runBench(dir string, threshold, detailLimit int) (*benchReport, error) {
 	benign, err := listSamples(filepath.Join(dir, "benign"))
 	if err != nil {
 		return nil, err
+	}
+	// 外部规则级标注（可选）：meta.jsonl 逐行 {"file","expect":[],"noexpect":[]}
+	type metaRec struct {
+		File     string `json:"file"`
+		Expect   []int  `json:"expect"`
+		NoExpect []int  `json:"noexpect"`
+	}
+	metas := map[string]metaRec{}
+	if mf, err := os.Open(filepath.Join(dir, "meta.jsonl")); err == nil {
+		sc := bufio.NewScanner(mf)
+		for sc.Scan() {
+			var m metaRec
+			if json.Unmarshal(sc.Bytes(), &m) == nil && m.File != "" {
+				metas[m.File] = m
+			}
+		}
+		_ = mf.Close()
+	}
+	hitAny := func(ids []string, want []int) bool {
+		for _, w := range want {
+			a, b := "crs-"+strconv.Itoa(w), strconv.Itoa(w)
+			for _, id := range ids {
+				if id == a || id == b {
+					return true
+				}
+			}
+		}
+		return false
 	}
 
 	rep := &benchReport{Threshold: threshold}
@@ -265,6 +328,12 @@ func runBench(dir string, threshold, detailLimit int) (*benchReport, error) {
 			})
 		}
 		rep.Attacks++
+		if m, ok := metas[relPath(dir, f)]; ok && len(m.Expect) > 0 {
+			rep.RuleSamples++
+			if hitAny(res.ruleIDs, m.Expect) {
+				rep.RuleHit++
+			}
+		}
 	}
 	for _, f := range benign {
 		req, err := parseRawFile(f)
@@ -274,6 +343,12 @@ func runBench(dir string, threshold, detailLimit int) (*benchReport, error) {
 		in := buildBenchInput(req)
 		res := runAll(eng, &in, decodeCfg)
 		rep.Benign++
+		if m, ok := metas[relPath(dir, f)]; ok && len(m.NoExpect) > 0 {
+			rep.NoExpectSamples++
+			if hitAny(res.ruleIDs, m.NoExpect) {
+				rep.NoExpectTriggered++
+			}
+		}
 		if res.score >= threshold || res.strongAction {
 			rep.FalsePos++
 			if rep.FPRuleCounts == nil {
@@ -303,6 +378,9 @@ func runBench(dir string, threshold, detailLimit int) (*benchReport, error) {
 	}
 	if rep.Benign > 0 {
 		rep.FPRate = float64(rep.FalsePos) / float64(rep.Benign)
+	}
+	if rep.RuleSamples > 0 {
+		rep.RuleRecall = float64(rep.RuleHit) / float64(rep.RuleSamples)
 	}
 	for _, st := range byCat {
 		if st.Total > 0 {
@@ -473,7 +551,7 @@ func parseRawFile(path string) (*parsedReq, error) {
 
 // probeFile 单样本调试：打印解析结果与四引擎全部命中明细。
 func probeFile(path string) {
-	eng, err := newBenchEngines()
+	eng, err := newBenchEngines(1)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

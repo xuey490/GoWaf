@@ -1,0 +1,4 @@
+GET /a?input=declare%2Bfunction%2Blocal%3Af%28%29%2B%7B%2B1%2B%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

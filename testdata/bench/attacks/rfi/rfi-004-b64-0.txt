@@ -1,0 +1,4 @@
+GET /a?id=bGFuZz1odHRwOi8vZXZpbC50bGQvbGFuZy5waHA%3D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

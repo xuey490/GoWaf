@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 40
+Connection: close
+
+name=%253C%2521--%2523printenv%2B--%253E

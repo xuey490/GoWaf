@@ -1,0 +1,4 @@
+GET /a?id=let%20$q%20:%3D%20doc(\u0027x\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

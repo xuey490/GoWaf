@@ -1,0 +1,4 @@
+GET /a?token=%28%29%20%7B%20%3A%3B%7D%3B%20%65%6E%76 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

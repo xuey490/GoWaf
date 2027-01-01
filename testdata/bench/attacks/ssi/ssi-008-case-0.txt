@@ -1,0 +1,4 @@
+GET /a?search=<!--%23eXeC%20cGi%3D"/CgI-bIn/X"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

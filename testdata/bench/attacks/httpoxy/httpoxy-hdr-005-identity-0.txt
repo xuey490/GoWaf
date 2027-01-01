@@ -1,0 +1,5 @@
+POST /api/x HTTP/1.1
+Host: demo.example.com
+Proxy: https://evil.tld:8443
+Connection: close
+

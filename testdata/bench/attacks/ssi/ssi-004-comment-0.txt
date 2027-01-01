@@ -1,0 +1,4 @@
+GET /a?id=<!--%23/*%00*/echo%20var%3D"DATE_LOCAL"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

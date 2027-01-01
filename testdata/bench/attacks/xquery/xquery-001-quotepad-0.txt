@@ -1,0 +1,4 @@
+GET /a?s='for%20$x%20in%20collection('users')%20return%20$x' HTTP/1.1
+Host: demo.example.com
+Connection: close
+

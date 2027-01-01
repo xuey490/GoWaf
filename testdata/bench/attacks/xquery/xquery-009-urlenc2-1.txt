@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 67
+Connection: close
+
+page=declare%2Bnamespace%2Blocal%253D%2522http%253A%252F%252Fx%2522

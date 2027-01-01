@@ -1,0 +1,4 @@
+GET /a?cmd="declare%20variable%20$x%20:%3D%201" HTTP/1.1
+Host: demo.example.com
+Connection: close
+
