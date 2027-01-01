@@ -72,12 +72,12 @@ const (
 	KeyCaptchaProvider  = "guard.captcha.provider"
 	KeyCaptchaSiteKey   = "guard.captcha.site_key"
 	KeyCaptchaSecretKey = "guard.captcha.secret_key"
-	KeyAutoBan         = "guard.auto_ban"         // 是否启用自动封禁
-	KeyBanThreshold    = "guard.ban_threshold"    // 自动封禁触发分数
-	KeyBanWindow       = "guard.ban_window"       // 分数累计窗口（秒）
-	KeyBanTTL          = "guard.ban_ttl"          // 封禁时长（秒）
-	KeyBanMaxStrikes   = "guard.ban_max_strikes"  // 累计 strike 上限，达到即封禁
-	KeyBanStrikeReset  = "guard.ban_strike_reset" // strike 计数重置窗口（秒）
+	KeyAutoBan          = "guard.auto_ban"         // 是否启用自动封禁
+	KeyBanThreshold     = "guard.ban_threshold"    // 自动封禁触发分数
+	KeyBanWindow        = "guard.ban_window"       // 分数累计窗口（秒）
+	KeyBanTTL           = "guard.ban_ttl"          // 封禁时长（秒）
+	KeyBanMaxStrikes    = "guard.ban_max_strikes"  // 累计 strike 上限，达到即封禁
+	KeyBanStrikeReset   = "guard.ban_strike_reset" // strike 计数重置窗口（秒）
 
 	// 页面模板换肤：挑战页/验证码页/等候室页/上游 502 页的全局自定义 HTML。
 	// 空 = 使用内置模板；占位符与站点级拦截页一致（{{status}}/{{reason}}/{{reqid}}/{{site}}）。

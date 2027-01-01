@@ -48,27 +48,27 @@ type candidate struct {
 
 // Anomaly 候选探测器：数据面旁路，纯内存窗口，微秒级。
 type Anomaly struct {
-	s         *Service // 反向引用：读取引擎阈值
-	mu        sync.Mutex
-	wins      map[string]*ipWin
-	cooldown  map[string]int64 // ip -> 上次候选毫秒
-	queue     chan model.Event
-	cands     chan candidate
-	pruneAt   int64
+	s        *Service // 反向引用：读取引擎阈值
+	mu       sync.Mutex
+	wins     map[string]*ipWin
+	cooldown map[string]int64 // ip -> 上次候选毫秒
+	queue    chan model.Event
+	cands    chan candidate
+	pruneAt  int64
 }
 
 // 窗口与冷却参数。
 const (
-	windowMS      = int64(5 * 60 * 1000) // 窗口 5 分钟
-	cooldownMS    = int64(10 * 60 * 1000) // 同 IP 候选冷却 10 分钟
-	queueCap      = 4096
-	candCap       = 64
+	windowMS   = int64(5 * 60 * 1000)  // 窗口 5 分钟
+	cooldownMS = int64(10 * 60 * 1000) // 同 IP 候选冷却 10 分钟
+	queueCap   = 4096
+	candCap    = 64
 )
 
 // NewAnomaly 构造探测器。
 func NewAnomaly(s *Service) *Anomaly {
 	return &Anomaly{
-		s: s,
+		s:    s,
 		wins: map[string]*ipWin{}, cooldown: map[string]int64{},
 		queue: make(chan model.Event, queueCap),
 		cands: make(chan candidate, candCap),

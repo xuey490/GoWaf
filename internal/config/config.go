@@ -90,8 +90,8 @@ type Server struct {
 	// ListenH3 是可选 HTTP/3（QUIC）监听地址（UDP，如 "0.0.0.0:443"），空=不启用。
 	// 要求 tls.enabled=true（QUIC 强制 TLS1.3），复用同一套证书；启用后 HTTPS
 	// 响应自动带 Alt-Svc 头通告 h3 端口。默认关闭，不影响既有 TCP 监听。
-	ListenH3 string `yaml:"listen_h3"` // 数据面 HTTP/3 (QUIC) UDP 监听地址，空=不启用
-	AdminListen string `yaml:"admin_listen"`  // 控制面监听地址，默认只绑回环 127.0.0.1:8899
+	ListenH3    string `yaml:"listen_h3"`    // 数据面 HTTP/3 (QUIC) UDP 监听地址，空=不启用
+	AdminListen string `yaml:"admin_listen"` // 控制面监听地址，默认只绑回环 127.0.0.1:8899
 	// DetectListen 独立检测引擎监听地址（如 "127.0.0.1:8020"），空=不启用。
 	// 启用后外部网关（Nginx/Kong/Traefik/Ingress）可经 /detect、/check 调用
 	// 检测能力而无需把流量交给本进程代理。
@@ -106,11 +106,11 @@ type Server struct {
 	WriteTimeout *Duration `yaml:"write_timeout"` // 写响应的超时；默认关闭以保 SSE
 	// MaxInflight 数据面全局在途请求上限：超过直接返回 503（Retry-After: 5）。
 	// 0=关闭（默认）。中间件包在数据面 Handler 最外层，控制面与检测引擎不受限。
-	MaxInflight int `yaml:"max_inflight"`
-	IdleTimeout       Duration `yaml:"idle_timeout"`        // keep-alive 空闲连接的最大保持时长
-	MaxHeaderBytes    int      `yaml:"max_header_bytes"`    // 请求头最大字节数，防超大请求头攻击
-	ShutdownTimeout   Duration `yaml:"shutdown_timeout"`    // 优雅关闭时等待在途请求完成的最长时间
-	TrustedProxies    []string `yaml:"trusted_proxies"`     // 可信代理网段（CIDR）：仅这些来源的 X-Forwarded-For 会被采信
+	MaxInflight     int      `yaml:"max_inflight"`
+	IdleTimeout     Duration `yaml:"idle_timeout"`     // keep-alive 空闲连接的最大保持时长
+	MaxHeaderBytes  int      `yaml:"max_header_bytes"` // 请求头最大字节数，防超大请求头攻击
+	ShutdownTimeout Duration `yaml:"shutdown_timeout"` // 优雅关闭时等待在途请求完成的最长时间
+	TrustedProxies  []string `yaml:"trusted_proxies"`  // 可信代理网段（CIDR）：仅这些来源的 X-Forwarded-For 会被采信
 }
 
 // DataReadTimeout 返回数据面读超时的生效值：未配置默认 60 秒（防慢连接占满；

@@ -120,7 +120,6 @@ func (h *Handler) serveChallenge(w http.ResponseWriter, r *http.Request, ip neti
 	_, _ = io.WriteString(w, h.challengePage(w, r, tokenJS, targetJS, passJS))
 }
 
-
 // challengeShellHTML 挑战页内置外壳：标题/说明/样式与进度挂载点（id="tip"）。
 // {{core}} 处在组装时替换为固定功能脚本段。整段外壳可被 page.challenge_html
 // 自定义模板替换（见 challengePage）。
@@ -147,6 +146,7 @@ border-radius:50%;margin:0 auto 18px;animation:s .8s linear infinite}
 </div>
 {{core}}
 </body></html>`
+
 // challengeCore 返回挑战页固定功能脚本段——这是不可被模板覆盖的安全边界：
 // PoW 计算、环境信号采集与换证跳转全部在这段脚本里完成；令牌/目标地址经
 // scriptString（JSON 编码 + "</" 转义）注入脚本字面量，自定义外壳模板的
@@ -156,7 +156,7 @@ border-radius:50%;margin:0 auto 18px;animation:s .8s linear infinite}
 func challengeCore(tokenJS, targetJS, passJS string) string {
 	return `<script data-cfasync="false">
 (function(){
-  var to=`+string(targetJS)+`, tok=`+string(tokenJS)+`, pass=`+string(passJS)+`, bits=`+strconv.Itoa(guard.ChallengePoWBits)+`;
+  var to=` + string(targetJS) + `, tok=` + string(tokenJS) + `, pass=` + string(passJS) + `, bits=` + strconv.Itoa(guard.ChallengePoWBits) + `;
   var tip=document.getElementById("tip");
   function rrot(x,n){return (x>>>n)|(x<<(32-n));}
 
@@ -285,6 +285,7 @@ func challengeCore(tokenJS, targetJS, passJS string) string {
 })();
 </script></body></html>`
 }
+
 // challengePage 组装挑战页：外壳可被 page.challenge_html（KeyPageChallengeHTML）
 // 自定义模板替换，固定脚本段由 challengeCore 拼接、永远内置。
 // 安全边界与回退规则：自定义模板只替换外壳文本（占位符全 HTML 转义）；
@@ -307,6 +308,7 @@ func (h *Handler) challengePage(w http.ResponseWriter, r *http.Request, tokenJS,
 	}
 	return injectCore(out, core, builtin)
 }
+
 // maxCustomPageBytes 自定义页面模板的体积上限（与站点拦截页 4096 上限一致）：
 // 超限一律 fail-open 回内置页，防止超长模板拖垮数据面响应。
 const maxCustomPageBytes = 4096
@@ -350,10 +352,11 @@ func hasNodeID(htmlText, id string) bool {
 }
 
 // injectCore 把固定功能段（脚本/表单）接进自定义外壳：
-//  1) 外壳写了 {{core}} 标记 → 原位替换；
-//  2) 否则插到 </body> 之前（必要容器节点已校验存在，模板作者少写一个标记
+//  1. 外壳写了 {{core}} 标记 → 原位替换；
+//  2. 否则插到 </body> 之前（必要容器节点已校验存在，模板作者少写一个标记
 //     不至于翻车，功能段在样式盒外仍可用）；
-//  3) 连 </body> 都没有 → 回退内置页。
+//  3. 连 </body> 都没有 → 回退内置页。
+//
 // 参数 out：渲染后的自定义外壳；参数 core：固定功能段；参数 builtin：内置整页。
 // 返回 string：最终页面 HTML。
 func injectCore(out, core, builtin string) string {

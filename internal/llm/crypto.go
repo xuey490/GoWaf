@@ -16,9 +16,9 @@ import (
 // > <baseDir>/ai/master.key（首次使用时生成，0600）。密钥文件随数据目录备份，
 // 丢失后历史密文不可解密，需重新录入服务商密钥。
 const (
-	MasterKeyEnv  = "GOWAF_AI_MASTER_KEY"
-	encPrefix     = "enc:v1:"
-	aesKeyLen     = 32
+	MasterKeyEnv = "GOWAF_AI_MASTER_KEY"
+	encPrefix    = "enc:v1:"
+	aesKeyLen    = 32
 )
 
 // ErrKeyEncryptedFormat 表示密文前缀不是 enc:v1:（库里出现脏数据）。

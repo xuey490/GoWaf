@@ -60,73 +60,73 @@ func registerReadTools() {
 		Name: "waf_overview", Risk: RiskLow, Perm: "read",
 		Description: "获取 WAF 仪表盘总览：请求总量、放行/拦截/挑战数与当前生效封禁数，可按站点与时间范围过滤。",
 		InputSchema: `{"type":"object","properties":{"site":{"type":"string","description":"站点名，可选"},"range":{"type":"string","description":"15m/1h/6h/24h/7d/30d，默认 24h"}}}`,
-		Handler: handleOverview,
+		Handler:     handleOverview,
 	})
 	Register(Def{
 		Name: "waf_events", Risk: RiskLow, Perm: "read",
 		Description: "分页查询安全事件（第一页 20 条）：时间、站点、IP、路径、动作、评分与命中规则，支持按站点/动作/关键词/时间范围过滤。",
 		InputSchema: `{"type":"object","properties":{"site":{"type":"string"},"action":{"type":"string","description":"block/challenge/log/pass"},"keyword":{"type":"string","description":"匹配路径/UA/IP/规则"},"range":{"type":"string","description":"15m/1h/6h/24h/7d/30d"}}}`,
-		Handler: handleEvents,
+		Handler:     handleEvents,
 	})
 	Register(Def{
 		Name: "waf_event_detail", Risk: RiskLow, Perm: "read",
 		Description: "按 ID 查询单条安全事件的完整详情。",
 		InputSchema: `{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}`,
-		Handler: handleEventDetail,
+		Handler:     handleEventDetail,
 	})
 	Register(Def{
 		Name: "waf_event_context", Risk: RiskLow, Perm: "read",
 		Description: "查询单条事件同 IP 在前后 10 分钟内的行为序列（最多 30 条，去重路径），用于判断是否为扫描/试探。",
 		InputSchema: `{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}}`,
-		Handler: handleEventContext,
+		Handler:     handleEventContext,
 	})
 	Register(Def{
 		Name: "waf_ip_profile", Risk: RiskLow, Perm: "read",
 		Description: "按 IP 聚合近 24h 行为画像：请求量、动作分布、类别分布、属地、JA4、当前是否被封禁、是否白名单、近 24h 被标记误报的次数。",
 		InputSchema: `{"type":"object","required":["ip"],"properties":{"ip":{"type":"string"},"site":{"type":"string"}}}`,
-		Handler: handleIPProfile,
+		Handler:     handleIPProfile,
 	})
 	Register(Def{
 		Name: "waf_bans", Risk: RiskLow, Perm: "read",
 		Description: "分页查询当前生效的 IP 封禁记录（第一页 50 条）。",
 		InputSchema: `{"type":"object","properties":{"site":{"type":"string"}}}`,
-		Handler: handleBans,
+		Handler:     handleBans,
 	})
 	Register(Def{
 		Name: "waf_rules", Risk: RiskLow, Perm: "read",
 		Description: "分页查询检测规则（第一页 50 条）：ID、名称、分类、动作、模式与命中统计。",
 		InputSchema: `{"type":"object","properties":{"keyword":{"type":"string"},"category":{"type":"string"},"enabled":{"type":"string","description":"1/0"}}}`,
-		Handler: handleRules,
+		Handler:     handleRules,
 	})
 	Register(Def{
 		Name: "waf_rule_test", Risk: RiskLow, Perm: "read",
 		Description: "用模拟请求干跑规则检测（不转发不落库），返回评分、动作与命中明细；验证建议规则时必须先调用本工具。",
 		InputSchema: `{"type":"object","required":["method","path"],"properties":{"method":{"type":"string"},"path":{"type":"string"},"query":{"type":"string"},"body":{"type":"string"},"headers":{"type":"object","additionalProperties":{"type":"string"}}}}`,
-		Handler: handleRuleTest,
+		Handler:     handleRuleTest,
 	})
 	Register(Def{
 		Name: "waf_exceptions", Risk: RiskLow, Perm: "read",
 		Description: "列出规则例外（误报治理）：站点、规则、路径前缀与参数。",
 		InputSchema: `{"type":"object","properties":{}}`,
-		Handler: handleExceptions,
+		Handler:     handleExceptions,
 	})
 	Register(Def{
 		Name: "waf_sites", Risk: RiskLow, Perm: "read",
 		Description: "列出全部受保护站点：名称、域名、上游与启用状态。",
 		InputSchema: `{"type":"object","properties":{}}`,
-		Handler: handleSites,
+		Handler:     handleSites,
 	})
 	Register(Def{
 		Name: "ai_assessments_list", Risk: RiskLow, Perm: "ai:operate",
 		Description: "列出最近的 AI 事件评估（第一页 50 条）：结论、置信度、攻击类型与状态。",
 		InputSchema: `{"type":"object","properties":{"verdict":{"type":"string","description":"benign/suspicious/malicious"}}}`,
-		Handler: handleAssessmentsList,
+		Handler:     handleAssessmentsList,
 	})
 	Register(Def{
 		Name: "ai_proposals_list", Risk: RiskLow, Perm: "ai:operate",
 		Description: "列出 AI 规则建议（第一页 50 条）：类型、目标、状态与观察期。",
 		InputSchema: `{"type":"object","properties":{"status":{"type":"string","description":"pending/applied/observing/promoted/rolled_back/rejected"}}}`,
-		Handler: handleProposalsList,
+		Handler:     handleProposalsList,
 	})
 }
 
@@ -134,7 +134,7 @@ func registerReadTools() {
 
 // handleOverview 统计时间范围内的动作分布与封禁总数。
 func handleOverview(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{
+	var in struct {
 		Site  string `json:"site"`
 		Range string `json:"range"`
 	}
@@ -147,7 +147,7 @@ func handleOverview(ctx context.Context, env *Env, args json.RawMessage) (json.R
 		q = q.Where("site = ?", in.Site)
 	}
 	var total, blocked, challenged, passed int64
-	type actRow struct{
+	type actRow struct {
 		Action string
 		Count  int64
 	}
@@ -179,7 +179,7 @@ func handleOverview(ctx context.Context, env *Env, args json.RawMessage) (json.R
 }
 
 // eventBrief 事件列表的紧凑输出。
-type eventBrief struct{
+type eventBrief struct {
 	ID         uint     `json:"id"`
 	TS         int64    `json:"ts"`
 	Site       string   `json:"site"`
@@ -207,7 +207,7 @@ func briefOf(e model.Event) eventBrief {
 
 // handleEvents 按过滤条件查事件列表（第一页 20 条）。
 func handleEvents(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{
+	var in struct {
 		Site    string `json:"site"`
 		Action  string `json:"action"`
 		Keyword string `json:"keyword"`
@@ -241,7 +241,9 @@ func handleEvents(ctx context.Context, env *Env, args json.RawMessage) (json.Raw
 
 // handleEventDetail 单事件详情。
 func handleEventDetail(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ ID uint `json:"id"` }
+	var in struct {
+		ID uint `json:"id"`
+	}
 	if err := argsOf(args, &in); err != nil || in.ID == 0 {
 		return nil, fmt.Errorf("缺少参数 id")
 	}
@@ -254,7 +256,9 @@ func handleEventDetail(ctx context.Context, env *Env, args json.RawMessage) (jso
 
 // handleEventContext 同 IP 前后 10 分钟行为序列（去重路径，最多 30 条）。
 func handleEventContext(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ ID uint `json:"id"` }
+	var in struct {
+		ID uint `json:"id"`
+	}
 	if err := argsOf(args, &in); err != nil || in.ID == 0 {
 		return nil, fmt.Errorf("缺少参数 id")
 	}
@@ -269,7 +273,7 @@ func handleEventContext(ctx context.Context, env *Env, args json.RawMessage) (js
 		Order("ts").Limit(30).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	type line struct{
+	type line struct {
 		TS     int64  `json:"ts"`
 		Path   string `json:"path"`
 		Status int    `json:"status"`
@@ -290,7 +294,7 @@ func handleEventContext(ctx context.Context, env *Env, args json.RawMessage) (js
 
 // handleIPProfile 按 IP 聚合 24h 画像与封禁/白名单状态。
 func handleIPProfile(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{
+	var in struct {
 		IP   string `json:"ip"`
 		Site string `json:"site"`
 	}
@@ -307,7 +311,7 @@ func handleIPProfile(ctx context.Context, env *Env, args json.RawMessage) (json.
 	if err := q.Count(&total).Error; err != nil {
 		return nil, err
 	}
-	type cnt struct{
+	type cnt struct {
 		K string
 		C int64
 	}
@@ -344,7 +348,9 @@ func handleIPProfile(ctx context.Context, env *Env, args json.RawMessage) (json.
 
 // handleBans 当前生效封禁（第一页 50 条）。
 func handleBans(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ Site string `json:"site"` }
+	var in struct {
+		Site string `json:"site"`
+	}
 	if err := argsOf(args, &in); err != nil {
 		return nil, err
 	}
@@ -363,7 +369,7 @@ func handleBans(ctx context.Context, env *Env, args json.RawMessage) (json.RawMe
 
 // handleRules 规则列表（第一页 50 条）。
 func handleRules(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{
+	var in struct {
 		Keyword  string `json:"keyword"`
 		Category string `json:"category"`
 		Enabled  string `json:"enabled"`
@@ -420,12 +426,12 @@ func handleSites(ctx context.Context, env *Env, _ json.RawMessage) (json.RawMess
 	if err := env.Store.Gorm().WithContext(ctx).Order("id").Limit(100).Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	type siteOut struct{
-		ID      uint   `json:"id"`
-		Name    string `json:"name"`
-		Hosts   string `json:"hosts"`
+	type siteOut struct {
+		ID       uint   `json:"id"`
+		Name     string `json:"name"`
+		Hosts    string `json:"hosts"`
 		Upstream string `json:"upstream"`
-		Enabled int    `json:"enabled"`
+		Enabled  int    `json:"enabled"`
 	}
 	out := make([]siteOut, 0, len(rows))
 	for _, s := range rows {
@@ -436,7 +442,9 @@ func handleSites(ctx context.Context, env *Env, _ json.RawMessage) (json.RawMess
 
 // handleAssessmentsList 最近评估（第一页 50 条）。
 func handleAssessmentsList(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ Verdict string `json:"verdict"` }
+	var in struct {
+		Verdict string `json:"verdict"`
+	}
 	if err := argsOf(args, &in); err != nil {
 		return nil, err
 	}
@@ -453,7 +461,9 @@ func handleAssessmentsList(ctx context.Context, env *Env, args json.RawMessage) 
 
 // handleProposalsList 建议列表（第一页 50 条）。
 func handleProposalsList(ctx context.Context, env *Env, args json.RawMessage) (json.RawMessage, error) {
-	var in struct{ Status string `json:"status"` }
+	var in struct {
+		Status string `json:"status"`
+	}
 	if err := argsOf(args, &in); err != nil {
 		return nil, err
 	}

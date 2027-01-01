@@ -138,12 +138,12 @@ func TestRulePackValidationAndCRUD(t *testing.T) {
 
 	// 非法入参逐一 400
 	badCases := []map[string]any{
-		{"name": " ", "sourceUrl": "https://e.com/a", "format": "yaml"},           // 名称为空
+		{"name": " ", "sourceUrl": "https://e.com/a", "format": "yaml"},                     // 名称为空
 		{"name": strings.Repeat("名", 65), "sourceUrl": "https://e.com/a", "format": "yaml"}, // 名称超长
-		{"name": "x", "sourceUrl": "ftp://e.com/a", "format": "yaml"},             // 非法协议
-		{"name": "x", "sourceUrl": "https://e.com/a", "sha256": "abc", "format": "yaml"},     // 摘要非 64 hex
-		{"name": "x", "sourceUrl": "https://e.com/a", "format": "xml"},            // 未知格式
-		{"name": "x", "sourceUrl": "https://e.com/a", "format": "yaml", "enabled": 2},        // enabled 越界
+		{"name": "x", "sourceUrl": "ftp://e.com/a", "format": "yaml"},                       // 非法协议
+		{"name": "x", "sourceUrl": "https://e.com/a", "sha256": "abc", "format": "yaml"},    // 摘要非 64 hex
+		{"name": "x", "sourceUrl": "https://e.com/a", "format": "xml"},                      // 未知格式
+		{"name": "x", "sourceUrl": "https://e.com/a", "format": "yaml", "enabled": 2},       // enabled 越界
 	}
 	for i, bc := range badCases {
 		w = rpDo(s, "POST", "/api/rulepacks", "", bc)

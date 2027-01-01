@@ -16,8 +16,8 @@ var ruleIDRe = regexp.MustCompile(`^ai-[a-z0-9]+-[a-z0-9-]+$`)
 
 // 合法检测目标与动作。
 var (
-	targetSet  = map[string]bool{"path": true, "query": true, "body": true, "header": true, "cookie": true, "ua": true}
-	actionSet  = map[string]bool{"block": true, "challenge": true, "log": true}
+	targetSet = map[string]bool{"path": true, "query": true, "body": true, "header": true, "cookie": true, "ua": true}
+	actionSet = map[string]bool{"block": true, "challenge": true, "log": true}
 )
 
 // validateRuleDef 校验建议规则：ID 命名、RE2 可编译、keywords 非空、
@@ -117,7 +117,7 @@ func (s *Service) ProposeFromAssessment(ctx context.Context, assessmentID int64,
 	now := store.NowMS()
 	row := &model.AIRuleProposal{
 		Type: "add", RuleID: d.ID, After: string(after),
-		Rationale: model.Compact(ass.Summary, 500),
+		Rationale:    model.Compact(ass.Summary, 500),
 		TestEvidence: string(evidence),
 		AssessmentID: ass.ID, Status: "pending", CreatedBy: by,
 		CreatedAt: now, UpdatedAt: now,
@@ -154,7 +154,7 @@ func (s *Service) applyProposal(ctx context.Context, id int64, reviewer, mode st
 		}
 		rule := model.Rule{
 			ID: d.ID, Name: d.Name, Category: d.Category, Score: d.Score,
-			Targets: strings.Join(d.Targets, ","),
+			Targets:  strings.Join(d.Targets, ","),
 			Keywords: mustJSON(d.Keywords), Pattern: d.Pattern,
 			Action: d.Action, Enabled: 1, Builtin: 0, Priority: 100,
 			Remark: model.Compact("AI 建议 #"+fmt.Sprint(p.ID)+"："+d.Remark, 255),
@@ -313,7 +313,6 @@ func (s *Service) reviewProposal(ctx context.Context, p *model.AIRuleProposal) {
 	_ = s.RollbackProposal(ctx, p.ID, "system:ai-review")
 }
 
-
 // ===== 六维度分析器（P2 扩展）：零命中停用 + 高噪降分 =====
 
 // ruleBefore 建议的目标规则快照（回滚依据）。
@@ -324,8 +323,8 @@ type ruleBefore struct {
 
 // ruleAfterModify 降分建议载荷。
 type ruleAfterModify struct {
-	Score   int    `json:"score"`
-	Reason  string `json:"reason"`
+	Score  int    `json:"score"`
+	Reason string `json:"reason"`
 }
 
 // ruleAfterDisable 停用建议载荷。
@@ -339,6 +338,7 @@ const analyzeLimit = 10
 // AnalyzeRules 扫描规则表与近 7 天事件，产出停用/降分建议：
 //   - 零命中：启用中、hits=0 且从未命中（last_hit_at=0）→ disable
 //   - 高噪：近 7 天 challenge+log 占比 ≥80% 且样本 ≥10 → modify 降分（至少 20）
+//
 // 已有 pending/observing/applied 同目标建议的规则跳过；单次上限 10 条。
 func (s *Service) AnalyzeRules(ctx context.Context, by string) ([]model.AIRuleProposal, error) {
 	now := store.NowMS()
@@ -381,7 +381,7 @@ func (s *Service) AnalyzeRules(ctx context.Context, by string) ([]model.AIRulePr
 		propose(model.AIRuleProposal{
 			Type: "disable", RuleID: r.ID, Before: string(b), After: string(a),
 			Rationale: "规则 " + r.Name + " 启用期间零命中（hits=0），维护成本高于收益。",
-			Status: "pending", CreatedBy: by, CreatedAt: now, UpdatedAt: now,
+			Status:    "pending", CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 		})
 	}
 

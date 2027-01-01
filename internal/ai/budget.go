@@ -8,17 +8,17 @@ import (
 // Budget 进程内预算闸：日 token 用量、日/小时自动封禁次数。
 // 计数为内存态（重启归零），落库口径见 ai_usage_daily 与 bans 表。
 type Budget struct {
-	mu        sync.Mutex
-	day       string            // 当前统计日 YYYY-MM-DD
-	tokensIn  int64             // 当日累计输入 token
-	tokensOut int64             // 当日累计输出 token
-	bansDay   int64             // 当日自动封禁次数
-	bansDayKey string           // bansDay 所属日期
-	bansHour  int64             // 当前小时自动封禁次数
-	bansHourKey string          // bansHour 所属小时
-	maxTokens int64             // 日 token 上限（0=不限）
-	maxBansDay int64            // 日封禁上限
-	maxBansHour int64           // 小时封禁上限
+	mu          sync.Mutex
+	day         string // 当前统计日 YYYY-MM-DD
+	tokensIn    int64  // 当日累计输入 token
+	tokensOut   int64  // 当日累计输出 token
+	bansDay     int64  // 当日自动封禁次数
+	bansDayKey  string // bansDay 所属日期
+	bansHour    int64  // 当前小时自动封禁次数
+	bansHourKey string // bansHour 所属小时
+	maxTokens   int64  // 日 token 上限（0=不限）
+	maxBansDay  int64  // 日封禁上限
+	maxBansHour int64  // 小时封禁上限
 }
 
 // NewBudget 构造预算闸。
