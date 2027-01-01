@@ -587,15 +587,18 @@ func (SiteUpstream) TableName() string { return "site_upstreams" }
 // 同一站点可配置多条：Line 标识电信/联通/移动/BGP，Weight 做加权，
 // Priority 数字小的优先；全部不可用时按顺序兜底，避免单线路故障中断业务。
 type SiteUpstream struct {
-	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`                     // 主键，自增
-	SiteID    uint   `gorm:"column:site_id;not null;index" json:"siteId"`            // 所属站点 ID
-	Addr      string `gorm:"column:addr;size:255;not null" json:"addr"`              // 上游地址 http(s)://host:port
-	Line      string `gorm:"column:line;size:16;not null;default:'bgp'" json:"line"` // 线路：telecom/unicom/mobile/bgp
-	Weight    int    `gorm:"column:weight;not null;default:1" json:"weight"`         // 权重，越大越优先
-	Priority  int    `gorm:"column:priority;not null;default:100" json:"priority"`   // 优先级，数字小的先使用
-	Enabled   int    `gorm:"column:enabled;not null;default:1" json:"enabled"`       // 是否启用
-	CreatedAt int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`  // 创建时间（Unix 毫秒）
-	UpdatedAt int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`  // 更新时间（Unix 毫秒）
+	ID         uint   `gorm:"primaryKey;autoIncrement" json:"id"`                               // 主键，自增
+	SiteID     uint   `gorm:"column:site_id;not null;index" json:"siteId"`                      // 所属站点 ID
+	Addr       string `gorm:"column:addr;size:255;not null" json:"addr"`                        // 上游地址 http(s)://host:port
+	Line       string `gorm:"column:line;size:16;not null;default:'bgp'" json:"line"`           // 线路：telecom/unicom/mobile/bgp
+	Weight     int    `gorm:"column:weight;not null;default:1" json:"weight"`                   // 权重，越大越优先
+	Priority   int    `gorm:"column:priority;not null;default:100" json:"priority"`             // 优先级，数字小的先使用
+	ProbePath  string `gorm:"column:probe_path;size:255;not null;default:''" json:"probePath"`  // 健康探测路径（空=上游根路径）
+	ProbeCodes string `gorm:"column:probe_codes;size:64;not null;default:''" json:"probeCodes"` // 健康判定状态码列表（逗号分隔；空=<500 即健康）
+	HTTP2      int    `gorm:"column:http2;not null;default:0" json:"http2"`                     // 回源尝试 HTTP/2（gRPC/h2c 后端用）
+	Enabled    int    `gorm:"column:enabled;not null;default:1" json:"enabled"`                 // 是否启用
+	CreatedAt  int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`            // 创建时间（Unix 毫秒）
+	UpdatedAt  int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`            // 更新时间（Unix 毫秒）
 }
 
 // TableName 指定 Node 模型对应的数据库表名。

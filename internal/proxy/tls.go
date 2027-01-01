@@ -25,6 +25,12 @@ type CertManager struct {
 	minVersion  uint16                      // 最低 TLS 版本，默认 1.2，配置 "1.3" 时升为 1.3
 	hsts        bool                        // 是否下发 HSTS 响应头
 	explicit    []config.CertPair           // 配置文件显式指定的证书对，优先于证书目录
+
+	// mTLS（tls.client_auth / tls.client_ca_dir）：require 时向客户端索要证书，
+	// 校验链为 client_ca_dir 下的全部 CA。none 时字段为零值，行为与升级前一致。
+	clientAuth  string         // none（默认）/ require
+	clientCADir string         // CA 证书目录（*.pem/*.crt）
+	clientCAs   *x509.CertPool // require 时使用的 CA 池（Reload 时重建）
 }
 
 // NewCertManager 创建证书管理器并完成首次加载。
@@ -38,6 +44,8 @@ func NewCertManager(cfg config.TLS) (*CertManager, error) {
 		explicit:    cfg.Certs,
 		minVersion:  tls.VersionTLS12,
 		hsts:        cfg.HSTS,
+		clientAuth:  strings.ToLower(cfg.TLSClientAuth),
+		clientCADir: cfg.TLSClientCADir,
 	}
 	if cfg.MinVersion == "1.3" {
 		// 仅识别 "1.3"，其余配置值一律保持默认的 TLS 1.2
@@ -128,7 +136,56 @@ func (m *CertManager) Reload() error {
 	if len(next) == 0 {
 		return fmt.Errorf("证书目录 %s 下没有可用证书", m.certDir)
 	}
+	// mTLS CA 池随 Reload 重建（require 才加载；失败只降级为不校验并记日志，
+	// 不影响主证书表生效——CA 目录问题不应阻断整站 TLS）。
+	m.loadClientCAs()
 	return nil
+}
+
+// loadClientCAs 构建客户端 CA 池（client_auth=require 时使用）。
+// 扫描 client_ca_dir 下 *.pem/*.crt，逐文件 AppendCertsFromPEM（支持一文件多证书）。
+// 无锁写 clientCAs：调用方在 Reload 收尾处调用，与证书表同窗口替换。
+func (m *CertManager) loadClientCAs() {
+	if m.clientAuth != "require" {
+		m.clientCAs = nil
+		return
+	}
+	if m.clientCADir == "" {
+		// 配置校验已拦 require+空目录；这里再兜底一次，直接降级不校验
+		log.Printf("[tls] client_auth=require 但 client_ca_dir 为空，mTLS 降级为不校验")
+		m.clientCAs = nil
+		return
+	}
+	pool := x509.NewCertPool()
+	entries, err := os.ReadDir(m.clientCADir)
+	if err != nil {
+		log.Printf("[tls] 读取客户端 CA 目录失败: %v", err)
+		m.clientCAs = nil
+		return
+	}
+	loaded := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := strings.ToLower(e.Name())
+		if !strings.HasSuffix(name, ".pem") && !strings.HasSuffix(name, ".crt") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(m.clientCADir, e.Name()))
+		if err != nil {
+			continue
+		}
+		if pool.AppendCertsFromPEM(b) {
+			loaded++
+		}
+	}
+	if loaded == 0 {
+		log.Printf("[tls] 客户端 CA 目录 %s 未解析到任何证书，mTLS 降级为不校验", m.clientCADir)
+		m.clientCAs = nil
+		return
+	}
+	m.clientCAs = pool
 }
 
 // certNames 提取证书覆盖的域名（SAN DNS 名称 + CN）。
@@ -188,7 +245,7 @@ func (m *CertManager) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certifica
 // 无参数；返回 *tls.Config：证书由 GetCertificate 按 SNI 动态选取，
 // 同时协商 h2 与 http/1.1 两个应用层协议。
 func (m *CertManager) TLSConfig() *tls.Config {
-	return &tls.Config{
+	cfg := &tls.Config{
 		MinVersion:     m.minVersion,
 		GetCertificate: m.GetCertificate,
 		NextProtos:     []string{"h2", "http/1.1"},
@@ -202,6 +259,12 @@ func (m *CertManager) TLSConfig() *tls.Config {
 			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,
 		},
 	}
+	// mTLS：require 时向客户端索要证书并用 CA 池校验（池在 Reload 时构建）。
+	if m.clientAuth == "require" && m.clientCAs != nil {
+		cfg.ClientAuth = tls.RequireAnyClientCert
+		cfg.ClientCAs = m.clientCAs
+	}
+	return cfg
 }
 
 // HSTS 报告是否启用 HSTS 响应头。

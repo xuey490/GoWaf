@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"gowaf/internal/store/model"
 )
@@ -23,6 +25,48 @@ type Target struct {
 	Weight   int         // 权重，越大越容易被选中
 	Priority int         // 优先级，数字小的先使用
 	Healthy  atomic.Bool // 健康检查结果；默认 true
+
+	// ProbePath 健康探测路径（site_upstreams.probe_path；空=上游根路径）。
+	ProbePath string
+	// ProbeCodes 健康判定状态码白名单（site_upstreams.probe_codes；空=<500 即健康）。
+	ProbeCodes []int
+	// HTTP2 该上游回源尝试 HTTP/2（site_upstreams.http2；gRPC/h2c 后端用；
+	// WebSocket 升级请求始终走 h1，避免 upgrade 与多路复用冲突）。
+	HTTP2 bool
+
+	// unhealthyUntil 被动熔断时间戳（Unix 毫秒）：转发网络失败后短期内不再参与
+	// 目标选择，到期自动半开放行真实流量试探。0=可用。与主动健康检查并存。
+	unhealthyUntil atomic.Int64
+}
+
+// passiveBreakerTTL 被动熔断时长：转发失败后目标被跳过的窗口，到期半开复探。
+const passiveBreakerTTL = 30 * time.Second
+
+// available 目标当前是否可参与转发选择：主动健康 + 未被被动熔断。
+func (t *Target) available() bool {
+	return t.Healthy.Load() && time.Now().UnixMilli() >= t.unhealthyUntil.Load()
+}
+
+// markUnhealthy 被动熔断：网络层转发失败后标记一个熔断窗口。
+func (t *Target) markUnhealthy() {
+	t.unhealthyUntil.Store(time.Now().Add(passiveBreakerTTL).UnixMilli())
+}
+
+// parseProbeCodes 解析逗号分隔的 HTTP 状态码列表（非法项忽略）。
+// 参数 s：形如 "200,204,301" 的原文。
+func parseProbeCodes(s string) []int {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	codes := make([]int, 0, len(parts))
+	for _, p := range parts {
+		if c, err := strconv.Atoi(strings.TrimSpace(p)); err == nil && c >= 100 && c <= 599 {
+			codes = append(codes, c)
+		}
+	}
+	return codes
 }
 
 // Route 是一个站点路由，由 BuildRouter 从 sites 表记录编译而来；
@@ -148,6 +192,11 @@ func BuildRouterWithUpstreams(sites []model.Site, guards map[uint]*SiteGuard, ex
 			if t.Priority <= 0 {
 				t.Priority = 100
 			}
+			t.ProbePath = strings.TrimSpace(up.ProbePath)
+			if codes := parseProbeCodes(up.ProbeCodes); len(codes) > 0 {
+				t.ProbeCodes = codes
+			}
+			t.HTTP2 = up.HTTP2 == 1
 			t.Healthy.Store(true)
 			targets = append(targets, t)
 		}

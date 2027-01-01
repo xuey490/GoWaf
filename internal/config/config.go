@@ -24,14 +24,19 @@ type Duration time.Duration
 // 参数 node：YAML 标量节点，取值为字符串（如 "5s"）或纯数字（视为秒）。
 // 返回 error：空串或 "0" 视为零时长；格式非法时返回解析错误。
 func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	// 纯数字节点（!!int）按秒解释：yaml.v3 会把数字标量也解码进字符串，
+	// 所以必须先看 Tag——否则 `read_timeout: 45` 会被当成字符串 "45" 去解析
+	// 单位而报「非法时长」，注释声明的「纯数字视为秒」从未真正生效过。
+	if node.Tag == "!!int" {
+		var n int64
+		if err := node.Decode(&n); err != nil {
+			return err
+		}
+		*d = Duration(time.Duration(n) * time.Second)
+		return nil
+	}
 	var s string
 	if err := node.Decode(&s); err != nil {
-		// 兼容纯数字（视为秒）
-		var n int64
-		if err2 := node.Decode(&n); err2 == nil {
-			*d = Duration(time.Duration(n) * time.Second)
-			return nil
-		}
 		return err
 	}
 	if s == "" || s == "0" {
@@ -90,12 +95,37 @@ type Server struct {
 	// DetectToken 检测端点的 Bearer 令牌；为空时不认证（仅建议回环/内网使用）。
 	DetectToken       string   `yaml:"detect_token"`        // 检测端点访问令牌，空=不认证
 	ReadHeaderTimeout Duration `yaml:"read_header_timeout"` // 读取请求头的超时，防慢速连接占用资源
-	ReadTimeout       Duration `yaml:"read_timeout"`        // 读取整个请求（含 body）的超时
-	WriteTimeout      Duration `yaml:"write_timeout"`       // 写响应的超时
+	// ReadTimeout/WriteTimeout 用指针是为了区分「未配置」与「显式 0」：未配置时
+	// 读超时按 DataReadTimeout 默认 60 秒（防慢连接占满数据面），显式写 0 表示
+	// 关闭该超时（SSE/长轮询网关场景）。两者只作用于数据面监听，控制面超时固定。
+	ReadTimeout  *Duration `yaml:"read_timeout"`  // 读取整个请求（含 body）的超时；0=关闭
+	WriteTimeout *Duration `yaml:"write_timeout"` // 写响应的超时；默认关闭以保 SSE
+	// MaxInflight 数据面全局在途请求上限：超过直接返回 503（Retry-After: 5）。
+	// 0=关闭（默认）。中间件包在数据面 Handler 最外层，控制面与检测引擎不受限。
+	MaxInflight int `yaml:"max_inflight"`
 	IdleTimeout       Duration `yaml:"idle_timeout"`        // keep-alive 空闲连接的最大保持时长
 	MaxHeaderBytes    int      `yaml:"max_header_bytes"`    // 请求头最大字节数，防超大请求头攻击
 	ShutdownTimeout   Duration `yaml:"shutdown_timeout"`    // 优雅关闭时等待在途请求完成的最长时间
 	TrustedProxies    []string `yaml:"trusted_proxies"`     // 可信代理网段（CIDR）：仅这些来源的 X-Forwarded-For 会被采信
+}
+
+// DataReadTimeout 返回数据面读超时的生效值：未配置默认 60 秒（防慢连接占满；
+// ReadTimeout 只管读请求阶段，不影响 SSE/WS 长连接），显式配置 0 表示关闭。
+// 返回 time.Duration：生效读超时。
+func (s Server) DataReadTimeout() time.Duration {
+	if s.ReadTimeout == nil {
+		return 60 * time.Second
+	}
+	return s.ReadTimeout.Duration()
+}
+
+// DataWriteTimeout 返回数据面写超时的生效值：默认关闭（0，保 SSE 长连接）。
+// 返回 time.Duration：生效写超时。
+func (s Server) DataWriteTimeout() time.Duration {
+	if s.WriteTimeout == nil {
+		return 0
+	}
+	return s.WriteTimeout.Duration()
 }
 
 // CertPair 显式声明的一组证书与私钥文件。
@@ -112,6 +142,12 @@ type TLS struct {
 	MinVersion  string     `yaml:"min_version"`  // 最低 TLS 版本：仅 "1.3" 生效，否则一律按 TLS 1.2
 	HSTS        bool       `yaml:"hsts"`         // 是否在 HTTPS 响应中下发 HSTS 头
 	Certs       []CertPair `yaml:"certs"`        // 显式列出的证书对（与 cert_dir 可同时使用）
+	// TLSClientAuth mTLS 客户端证书校验模式：none（默认，与升级前行为一致）/
+	// require（要求客户端出示证书）。只作用于数据面 TLS 监听，由 proxy 层消费
+	// （require 时构建 ClientCAs 并启用客户端证书校验）。
+	TLSClientAuth string `yaml:"client_auth"`
+	// TLSClientCADir 客户端 CA 证书目录（*.pem/*.crt）；client_auth=require 时加载。
+	TLSClientCADir string `yaml:"client_ca_dir"`
 }
 
 // Storage 存储相关配置：数据库位置与数据保留/采样策略。
@@ -264,6 +300,15 @@ func (c *Config) applyDefaults() {
 	}
 	if c.Server.ReadHeaderTimeout == 0 {
 		c.Server.ReadHeaderTimeout = Duration(5 * time.Second)
+	}
+	// 数据面读超时默认 60 秒；显式配置 0（指针非 nil 且值为 0）表示关闭，不做覆盖
+	if c.Server.ReadTimeout == nil {
+		d := Duration(60 * time.Second)
+		c.Server.ReadTimeout = &d
+	}
+	// mTLS 模式默认 none：与升级前行为完全一致（不做客户端证书校验）
+	if c.TLS.TLSClientAuth == "" {
+		c.TLS.TLSClientAuth = "none"
 	}
 	if c.Server.IdleTimeout == 0 {
 		c.Server.IdleTimeout = Duration(90 * time.Second)
@@ -434,6 +479,12 @@ func (c *Config) Validate() error {
 	}
 	if c.TLS.Enabled && len(c.TLS.Certs) == 0 && c.TLS.CertDir == "" {
 		errs = append(errs, "tls.enabled=true 但既没有 tls.certs 也没有 tls.cert_dir")
+	}
+	if c.TLS.TLSClientAuth != "none" && c.TLS.TLSClientAuth != "require" {
+		errs = append(errs, fmt.Sprintf("tls.client_auth 只能是 none/require，当前 %q", c.TLS.TLSClientAuth))
+	}
+	if c.TLS.TLSClientAuth == "require" && c.TLS.TLSClientCADir == "" {
+		errs = append(errs, "tls.client_auth=require 但 tls.client_ca_dir 为空")
 	}
 
 	for _, s := range c.Sites {

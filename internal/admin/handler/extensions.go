@@ -1091,11 +1091,29 @@ func (s *Server) CachePurge(c *gin.Context) {
 
 // upstreamInput 是站点回源目标请求体。
 type upstreamInput struct {
-	Addr     string `json:"addr"`
-	Line     string `json:"line"`
-	Weight   *int   `json:"weight"`
-	Priority *int   `json:"priority"`
-	Enabled  *int   `json:"enabled"`
+	Addr       string `json:"addr"`
+	Line       string `json:"line"`
+	Weight     *int   `json:"weight"`
+	Priority   *int   `json:"priority"`
+	Enabled    *int   `json:"enabled"`
+	ProbePath  string `json:"probePath"`  // 健康探测路径（空=上游根路径，须以 / 开头）
+	ProbeCodes string `json:"probeCodes"` // 健康判定状态码（逗号分隔；空=<500 即健康）
+	HTTP2      *int   `json:"http2"`      // 回源尝试 HTTP/2（0/1；gRPC/h2c 后端用）
+}
+
+// validProbeCodesStr 校验逗号分隔状态码列表（每项 100~599）。
+func validProbeCodesStr(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return true
+	}
+	for _, p := range strings.Split(s, ",") {
+		c, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil || c < 100 || c > 599 {
+			return false
+		}
+	}
+	return true
 }
 
 // SiteUpstreamList 查询站点的额外回源目标。
@@ -1173,9 +1191,32 @@ func (s *Server) SiteUpstreamSave(c *gin.Context) {
 		if u.Enabled != nil {
 			enabled = *u.Enabled
 		}
+		probePath := strings.TrimSpace(u.ProbePath)
+		if probePath != "" && !strings.HasPrefix(probePath, "/") {
+			response.BadRequest(c, "probePath 必须以 / 开头")
+			return
+		}
+		if len(probePath) > 255 {
+			response.BadRequest(c, "probePath 过长（上限 255）")
+			return
+		}
+		if !validProbeCodesStr(u.ProbeCodes) {
+			response.BadRequest(c, "probeCodes 必须是逗号分隔的状态码（如 200,204）")
+			return
+		}
+		http2 := 0
+		if u.HTTP2 != nil {
+			if *u.HTTP2 != 0 && *u.HTTP2 != 1 {
+				response.BadRequest(c, "http2 只能是 0 或 1")
+				return
+			}
+			http2 = *u.HTTP2
+		}
 		rows = append(rows, model.SiteUpstream{
 			SiteID: uint(id), Addr: addr, Line: line, Weight: weight,
-			Priority: priority, Enabled: enabled, CreatedAt: now, UpdatedAt: now,
+			Priority: priority, Enabled: enabled,
+			ProbePath: probePath, ProbeCodes: strings.Join(strings.Fields(strings.ReplaceAll(u.ProbeCodes, ",", " ")), ","),
+			HTTP2: http2, CreatedAt: now, UpdatedAt: now,
 		})
 	}
 	err = s.Store.Gorm().Transaction(func(tx *gorm.DB) error {
