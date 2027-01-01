@@ -151,6 +151,52 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses: { "200": { description: OK } }
   # ===== v1.5.0 追加域 =====
+  /api/v1/ja4/rules:
+    get:
+      summary: JA4 指纹运营规则列表
+      tags: [ja4]
+      responses: { "200": { description: OK } }
+    post:
+      summary: 新增指纹规则（需要 write 作用域）
+      tags: [ja4]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fingerprint]
+              properties:
+                fingerprint: { type: string, example: t13d1516h2_8daaf6152771_b186095c22b2 }
+                category: { type: string, enum: [script, browser, malware, vpn, iot, system, custom] }
+                action: { type: string, enum: [block, allow, observe], default: block }
+                remark: { type: string }
+                enabled: { type: integer, enum: [0, 1], default: 1 }
+      responses: { "200": { description: OK }, "400": { description: 参数不合法 } }
+  /api/v1/ja4/rules/{fingerprint}:
+    put:
+      summary: 修改指纹规则（需要 write 作用域）
+      tags: [ja4]
+      parameters: [{ name: fingerprint, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: 不存在 } }
+    delete:
+      summary: 删除指纹规则（需要 write 作用域）
+      tags: [ja4]
+      parameters: [{ name: fingerprint, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: 不存在 } }
+  /api/v1/ja4/ban:
+    post:
+      summary: 按指纹一键封禁（action=block，需要 write 作用域）
+      tags: [ja4]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fingerprint]
+              properties:
+                fingerprint: { type: string }
+                remark: { type: string }
+      responses: { "200": { description: OK } }
   /api/v1/backups:
     get:
       summary: 数据库备份文件列表

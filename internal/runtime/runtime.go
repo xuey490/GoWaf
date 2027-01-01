@@ -340,6 +340,9 @@ type Runtime struct {
 	Replay *guard.ReplayGuard
 	// captchaFails 验证码答错计数器（窗口内达阈值且降级链含 ban 时封禁）。
 	captchaFails *guard.HitTracker
+	// ja4Rules JA4 指纹运营规则快照（action=block/allow/observe），Reload 时整体替换；
+	// key=指纹原文（JA4 计算结果统一小写）。
+	ja4Rules atomic.Pointer[map[string]model.Ja4Rule]
 
 	router  atomic.Pointer[proxy.Router] // 路由快照：Reload 时整体替换，读路径无锁
 	iplist  guard.Holder                 // IP 名单快照容器（内部 atomic.Pointer，读无锁）
@@ -408,6 +411,8 @@ func New(cfg *config.Config, st *store.Store, certs *proxy.CertManager, version 
 	r.Replay = guard.NewReplayGuard(300)
 	// 验证码答错计数器（降级链 ban 级使用）。
 	r.captchaFails = guard.NewHitTracker()
+	// JA4 运营规则空快照占位：首次 Reload 前读路径不拿 nil。
+	r.ja4Rules.Store(&map[string]model.Ja4Rule{})
 
 	// ACME 管理器：状态（账户密钥、订单）落盘 data/acme/，签出的证书写入
 	// tls.cert_dir 后回调 CertManager.Reload 热生效；未启用 TLS 时回调为空操作。
@@ -742,6 +747,17 @@ func (r *Runtime) Reload(ctx context.Context) error {
 		})
 	}
 	r.Engine.SetExceptions(exList)
+
+	// JA4 指纹运营规则：只载入启用项，按指纹建索引（读路径无锁）。
+	var ja4Rows []model.Ja4Rule
+	if err := r.Store.Gorm().WithContext(ctx).Where("enabled = 1").Find(&ja4Rows).Error; err != nil {
+		return err
+	}
+	ja4Idx := make(map[string]model.Ja4Rule, len(ja4Rows))
+	for _, jr := range ja4Rows {
+		ja4Idx[jr.Fingerprint] = jr
+	}
+	r.ja4Rules.Store(&ja4Idx)
 
 	// 读出设置表；先在临时变量 sm 中算好全部派生值，最后统一发布为新快照。
 	var settings []model.Setting
@@ -1225,6 +1241,16 @@ func (r *Runtime) loadSeclangPackages() []detect.CRSPackage {
 		out = append(out, detect.CRSPackage{ID: row.Slug, Content: content})
 	}
 	return out
+}
+
+// Ja4RuleFor 查询指纹的运营规则（仅启用项）；未配置时返回 false。
+// 参数 fpr：JA4 指纹原文（小写）。
+func (r *Runtime) Ja4RuleFor(fpr string) (model.Ja4Rule, bool) {
+	if m := r.ja4Rules.Load(); m != nil {
+		jr, ok := (*m)[fpr]
+		return jr, ok
+	}
+	return model.Ja4Rule{}, false
 }
 
 // ReloadIntel 拉取全部启用的威胁情报源，重建内存区间快照，并把同步结果回写数据库。

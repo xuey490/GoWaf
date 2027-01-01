@@ -171,15 +171,28 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 4.4) JA4 指纹拦截：TLS ClientHello 指纹命中黑名单直接拒绝。
-	//      黑名单两层：管理员配置的恶意指纹（guard.ja4.blocklist，命中即拦）；
-	//      内置脚本栈指纹（guard.ja4.block_builtin，默认只记录不拦——脚本栈
-	//      同时被大量正常工具使用）。非 TLS 连接无指纹，直接跳过。
+	// 4.4) JA4 指纹闸门（契约 2.4）：TLS ClientHello 指纹先查运营规则
+	//      （ja4_rules：block/allow/observe），未命中再沿用既有两层黑名单
+	//      （管理员 blocklist 命中即拦；内置脚本栈指纹 block_builtin 默认只记
+	//      不拦——脚本栈同时被大量正常工具使用）。非 TLS 连接无指纹，直接跳过。
+	//      allow 名单同时豁免人机校验软门禁（5.6 步），本请求视为已持证。
+	ja4Allow := false
 	if !observe && h.rt.SettingBool(runtime.KeyJA4Enabled, true) {
-		if fp := ja4.Lookup(r.RemoteAddr); fp != "" && h.ja4Blocked(fp) {
-			metrics.JA4Blocked.Inc()
-			h.reject(w, r, route, clientIP, reqID, start, "block", "ja4", http.StatusForbidden, nil)
-			return
+		if fp := ja4.Lookup(r.RemoteAddr); fp != "" {
+			jr, ruleOK := h.rt.Ja4RuleFor(fp)
+			switch act := ja4Decision(jr, ruleOK, h.ja4Blocked(fp)); act {
+			case "block":
+				metrics.JA4Blocked.Inc()
+				h.reject(w, r, route, clientIP, reqID, start, "block", "ja4", http.StatusForbidden, nil)
+				return
+			case "allow":
+				ja4Allow = true
+			case "observe":
+				// 只记 observe 事件（action=log），不拦不跳，请求继续走完整条管线；
+				// 状态记 200（请求实际会被放行），指纹放 RuleIDs、类目固定 ja4_observe。
+				h.recordEvent(route, clientIP, reqID, start, r, http.StatusOK, "log",
+					&detect.Result{Categories: []string{"ja4_observe"}, RuleIDs: []string{fp}}, 0, "", true)
+			}
 		}
 	}
 
@@ -246,8 +259,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 5.6) 人机校验：对「可疑但不确定」的流量降级成一次自证，而不是直接拒绝。
 	// 触发条件见 challengeReason：跨站来路的页面导航、单 IP 请求频率超过软阈值。
-	// 已持有通行证的请求直接放过，不再重复校验（30 分钟有效，绑定 IP）。
-	if !skipDetect && !observe {
+	// 已持有通行证的请求直接放过，不再重复校验（30 分钟有效，绑定 IP）；
+	// JA4 allow 名单命中（ja4Allow）的请求同样豁免——契约 2.4 的放行语义
+	// 包含「跳过人机校验软门禁」，否则名单加了白指纹还是要过一次挑战。
+	if !skipDetect && !observe && !ja4Allow {
 		if why := h.challengeReason(r, route, clientIP); why != "" && !h.challengePassed(w, r, clientIP) {
 			h.serveChallenge(w, r, clientIP)
 			// 挑战事件必须落库：看板的「人机校验」计数直接统计 action=challenge 的事件，
@@ -676,6 +691,26 @@ func (h *Handler) ja4Blocked(fp string) bool {
 		}
 	}
 	return false
+}
+
+// ja4Decision 纯函数：按契约 2.4 计算 JA4 指纹的处置动作。
+// 优先级：运营规则命中时规则动作说了算（block=拦 / allow=放行并豁免软门禁 /
+// observe=只记事件）；未命中或规则动作值非法时沿用既有判定
+// （黑名单+内置清单命中即 block，否则不处置）。
+// 参数 rule/ruleOK：运营规则查询结果；参数 legacyBlocked：既有黑名单判定。
+// 返回 string："block" / "allow" / "observe" / ""（无处置）。
+func ja4Decision(rule model.Ja4Rule, ruleOK, legacyBlocked bool) string {
+	if ruleOK {
+		switch rule.Action {
+		case "block", "allow", "observe":
+			return rule.Action
+		}
+		// 非法动作值按未命中处理，交给既有黑名单判定兜底
+	}
+	if legacyBlocked {
+		return "block"
+	}
+	return ""
 }
 
 // isWebSocketUpgrade 判断请求是否为 WebSocket 升级握手。

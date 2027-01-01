@@ -642,3 +642,23 @@ type Node struct {
 	CreatedAt     int64  `gorm:"column:created_at;not null:default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
 	UpdatedAt     int64  `gorm:"column:updated_at;not null:default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）
 }
+
+// Ja4Rule JA4 指纹运营规则：对单个 TLS 客户端指纹做 block/allow/observe 三态处置。
+//
+// 优先级高于内置恶意清单（block_builtin 只拦 malware 类）与全局 blocklist 逗号串；
+// action=allow 同时豁免 JA4 拦截与人机校验软门禁（放行已知良性工具/监控探针）；
+// action=observe 只记录不拦截，用于灰度观察某指纹的流量行为。
+type Ja4Rule struct {
+	Fingerprint string `gorm:"primaryKey;column:fingerprint;size:40" json:"fingerprint"`    // JA4 指纹（t13d1516h2_8daaf6152771_b186095c22b2 格式）
+	Category    string `gorm:"column:category;size:32;not null;default:''" json:"category"` // 分类：script/browser/malware/vpn/iot/system/custom
+	Action      string `gorm:"column:action;size:16;not null;default:block" json:"action"`  // 处置：block / allow / observe
+	Remark      string `gorm:"column:remark;size:255;not null;default:''" json:"remark"`    // 备注
+	Source      string `gorm:"column:source;size:32;not null;default:manual" json:"source"` // 来源：manual（手动）/ event（事件页一键封禁）
+	Enabled     int    `gorm:"column:enabled;not null;default:1" json:"enabled"`            // 是否启用
+	CreatedAt   int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`       // 创建时间（Unix 毫秒）
+	UpdatedAt   int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`       // 更新时间（Unix 毫秒）
+}
+
+// TableName 指定 Ja4Rule 模型对应的数据库表名。
+// 参数：无；返回：表名 "ja4_rules"。
+func (Ja4Rule) TableName() string { return "ja4_rules" }

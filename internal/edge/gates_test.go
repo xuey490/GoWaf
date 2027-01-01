@@ -206,3 +206,48 @@ func TestWSRequirePassGate(t *testing.T) {
 		t.Fatalf("非 WS 请求应放行，实际 %d", w.Code)
 	}
 }
+
+// TestJA4Decision JA4 处置纯函数：规则动作优先，非法动作回退既有黑名单。
+func TestJA4Decision(t *testing.T) {
+	cases := []struct{
+		name          string
+		rule          model.Ja4Rule
+		ruleOK        bool
+		legacyBlocked bool
+		want          string
+	}{
+		{name: "规则拦截", rule: model.Ja4Rule{Action: "block"}, ruleOK: true, want: "block"},
+		{name: "规则放行", rule: model.Ja4Rule{Action: "allow"}, ruleOK: true, want: "allow"},
+		{name: "规则观察", rule: model.Ja4Rule{Action: "observe"}, ruleOK: true, want: "observe"},
+		{name: "规则命中且黑名单也命中以规则为准", rule: model.Ja4Rule{Action: "allow"}, ruleOK: true, legacyBlocked: true, want: "allow"},
+		{name: "非法动作回退黑名单", rule: model.Ja4Rule{Action: "watch"}, ruleOK: true, legacyBlocked: true, want: "block"},
+		{name: "未命中规则走黑名单", ruleOK: false, legacyBlocked: true, want: "block"},
+		{name: "全不命中无处置", ruleOK: false, want: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := ja4Decision(c.rule, c.ruleOK, c.legacyBlocked); got != c.want {
+				t.Fatalf("ja4Decision = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestIsWebSocketUpgrade 升级头识别。
+func TestIsWebSocketUpgrade(t *testing.T) {
+	for _, h := range []string{"websocket", "WebSocket", "  websocket  "} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("Upgrade", h)
+		if !isWebSocketUpgrade(r) {
+			t.Fatalf("Upgrade=%q 应识别为 WS 升级", h)
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if isWebSocketUpgrade(r) {
+		t.Fatal("无 Upgrade 头不应命中")
+	}
+	r.Header.Set("Upgrade", "h2c")
+	if isWebSocketUpgrade(r) {
+		t.Fatal("h2c 不应命中")
+	}
+}
