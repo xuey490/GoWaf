@@ -130,6 +130,9 @@ func NewRouter(o Options) *gin.Engine {
 			// 审计日志读与导出：audit:read 权限位（viewer/demo 默认无此权限）
 			authed.GET("/audit", middleware.RequirePerm(o.Store, "audit:read"), h.AuditList)
 			authed.GET("/audit/export", middleware.RequirePerm(o.Store, "audit:read"), h.AuditExport)
+
+			// JA4 指纹运营规则
+			authed.GET("/ja4/rules", h.Ja4RuleList)
 			// 数据库备份
 			authed.GET("/backups", h.BackupList)
 			authed.GET("/backups/download", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDownload)
@@ -259,6 +262,12 @@ func NewRouter(o Options) *gin.Engine {
 				w.PUT("/tasks/:name", middleware.RequirePerm(o.Store, "settings:write"), h.TaskUpdate)
 				w.POST("/tasks/:name/run", middleware.RequirePerm(o.Store, "settings:write"), h.TaskRun)
 
+				// JA4 指纹运营规则（写=policy:write）
+				w.POST("/ja4/rules", middleware.RequirePerm(o.Store, "policy:write"), h.Ja4RuleCreate)
+				w.PUT("/ja4/rules/:fingerprint", middleware.RequirePerm(o.Store, "policy:write"), h.Ja4RuleUpdate)
+				w.DELETE("/ja4/rules/:fingerprint", middleware.RequirePerm(o.Store, "policy:write"), h.Ja4RuleDelete)
+				w.POST("/ja4/ban", middleware.RequirePerm(o.Store, "policy:write"), h.Ja4BanByFingerprint)
+
 				// 数据库备份（settings:write）
 				w.POST("/backups/run", middleware.RequirePerm(o.Store, "settings:write"), h.BackupRun)
 				w.DELETE("/backups/:name", middleware.RequirePerm(o.Store, "settings:write"), h.BackupDelete)
@@ -290,6 +299,11 @@ func NewRouter(o Options) *gin.Engine {
 		v1.DELETE("/tokens/:id", middleware.RequireAPIScope(middleware.ScopeWrite), h.TokenRevoke)
 
 		// ===== v1.5.0 追加域 =====
+		v1.GET("/ja4/rules", h.Ja4RuleList)
+		v1.POST("/ja4/rules", middleware.RequireAPIScope(middleware.ScopeWrite), h.Ja4RuleCreate)
+		v1.PUT("/ja4/rules/:fingerprint", middleware.RequireAPIScope(middleware.ScopeWrite), h.Ja4RuleUpdate)
+		v1.DELETE("/ja4/rules/:fingerprint", middleware.RequireAPIScope(middleware.ScopeWrite), h.Ja4RuleDelete)
+		v1.POST("/ja4/ban", middleware.RequireAPIScope(middleware.ScopeWrite), h.Ja4BanByFingerprint)
 
 		v1.GET("/backups", h.BackupList)
 		v1.POST("/backups/run", middleware.RequireAPIScope(middleware.ScopeWrite), h.BackupRun)
