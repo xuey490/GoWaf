@@ -116,16 +116,19 @@ type EnvSignal struct {
 	LN  string  `json:"ln"`  // navigator.languages（可选）
 	PL  *int    `json:"pl"`  // navigator.plugins 数量（可选）
 	PT  float64 `json:"pt"`  // performance.now() 页面耗时毫秒（可选）
+	// 行为信号（v1.7）：挑战页采集的键鼠/触摸/滚动交互统计。
+	BM *int     `json:"bm"` // pointermove/mousemove 次数
+	BD *float64 `json:"bd"` // 指针累计移动距离（像素）
+	BK *int     `json:"bk"` // keydown 次数
+	BC *int     `json:"bc"` // pointerdown/touchstart 次数
+	BS *int     `json:"bs"` // scroll 次数
 }
 
-// CheckEnvSignal 校验环境信号的结构合理性。
-// 参数 raw：挑战页 JS 上报的 base64(JSON) 串；空串直接不通过。
-// 返回 bool：全部必填字段存在、取值在合理区间且 webdriver 非真时为 true。
-func CheckEnvSignal(raw string) bool {
+// decodeEnvSignal 解码挑战页上报的 base64(JSON) 环境信号（兼容多种 base64 变体）。
+func decodeEnvSignal(raw string) (*EnvSignal, bool) {
 	if raw == "" {
-		return false
+		return nil, false
 	}
-	// 兼容标准/URL-safe 两种 base64，缺 padding 也接受（JS btoa 输出标准形）
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
 		decoded, err = base64.RawStdEncoding.DecodeString(raw)
@@ -137,12 +140,60 @@ func CheckEnvSignal(raw string) bool {
 		decoded, err = base64.RawURLEncoding.DecodeString(raw)
 	}
 	if err != nil {
-		return false
+		return nil, false
 	}
 	var e EnvSignal
 	if err := json.Unmarshal(decoded, &e); err != nil {
+		return nil, false
+	}
+	return &e, true
+}
+
+// CheckBehaviorSignal 校验行为信号（键鼠/触摸/滚动 + 交互时序）的合理性。
+//
+// 判定口径（宁漏勿误，失败走验证码降级而非直接拒绝）：
+//   - 字段缺失 / 越界 / 负值 → 不通过；
+//   - 有移动次数但累计距离为 0（伪造轨迹）→ 不通过；
+//   - 全程零交互且页面耗时 < 1200ms（脚本瞬时解 PoW 的典型形态）→ 不通过；
+//   - 其余（真人无操作但耗时正常、或无鼠标设备但有触摸/键盘）→ 通过。
+// 参数 raw：挑战页 JS 上报的 base64(JSON) 串。
+// 返回 bool：行为信号合理时为 true。
+func CheckBehaviorSignal(raw string) bool {
+	e, ok := decodeEnvSignal(raw)
+	if !ok || e == nil {
 		return false
 	}
+	if e.BM == nil || e.BD == nil || e.BK == nil || e.BC == nil || e.BS == nil {
+		return false
+	}
+	bm, bd, bk, bc, bs := *e.BM, *e.BD, *e.BK, *e.BC, *e.BS
+	if bm < 0 || bm > 100000 || bk < 0 || bk > 100000 || bc < 0 || bc > 100000 || bs < 0 || bs > 100000 {
+		return false
+	}
+	if bd < 0 || bd > 1e9 {
+		return false
+	}
+	if bm > 0 && bd <= 0 {
+		return false
+	}
+	if bm+bk+bc+bs == 0 && e.PT < 1200 {
+		return false
+	}
+	return true
+}
+
+// CheckEnvSignal 校验环境信号的结构合理性。
+// 参数 raw：挑战页 JS 上报的 base64(JSON) 串；空串直接不通过。
+// 返回 bool：全部必填字段存在、取值在合理区间且 webdriver 非真时为 true。
+func CheckEnvSignal(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	ep, ok := decodeEnvSignal(raw)
+	if !ok {
+		return false
+	}
+	e := *ep
 	// webdriver：无头浏览器/自动化驱动必为 true
 	if e.WD == nil || *e.WD {
 		return false

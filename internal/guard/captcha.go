@@ -90,6 +90,38 @@ func (c *Challenger) VerifyCaptcha(token, ip, answer string, now time.Time) bool
 	return true
 }
 
+// VerifyCaptchaToken 只校验验证码令牌本身（签名/绑定 IP/未过期），不比对答案。
+// 供第三方验证码（Turnstile/hCaptcha）路径复用同一令牌绑定语义：第三方 token
+// 校验通过后仍需证明「换证请求与挑战页同一 IP 且未过期」。
+func (c *Challenger) VerifyCaptchaToken(token, ip string, now time.Time) bool {
+	dot := strings.LastIndexByte(token, '.')
+	if dot <= 0 {
+		return false
+	}
+	rawPayload, err := base64.RawURLEncoding.DecodeString(token[:dot])
+	if err != nil {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(token[dot+1:])
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, c.secret)
+	mac.Write(rawPayload)
+	if !hmac.Equal(mac.Sum(nil), sig) {
+		return false
+	}
+	parts := strings.Split(string(rawPayload), "|")
+	if len(parts) != 5 || parts[0] != "cap" || parts[1] != ip {
+		return false
+	}
+	exp, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil || now.UnixMilli() >= exp {
+		return false
+	}
+	return true
+}
+
 // captchaSVG 把算式渲染成 SVG 验证码图：字符随机轻微错位旋转，空白隔断，
 // 增加低成本 OCR 的难度。参数 expr：算式文本（如 "7+5"）。
 // 返回 []byte：SVG 文档字节。

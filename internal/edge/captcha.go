@@ -54,6 +54,11 @@ func (h *Handler) handleCaptcha(w http.ResponseWriter, r *http.Request, ip netip
 // 参数 errText：上次答错的原因提示（空串表示首次进入）。
 // 返回值无。
 func (h *Handler) serveCaptchaPage(w http.ResponseWriter, r *http.Request, ip netip.Addr, errText string) {
+	// 第三方验证码（可选）：provider+双 key 配置齐全时渲染厂商组件页，否则走内置算式。
+	if provider, siteKey, _ := h.captchaProviderCfg(); provider != "" {
+		h.serveProviderPage(w, r, ip, provider, siteKey, errText)
+		return
+	}
 	token, question := h.rt.Chall.CaptchaToken(ip.String(), time.Now())
 	svgB64 := base64SVG(guard.CaptchaSVG(question))
 	to := r.URL.Query().Get("to")
@@ -72,6 +77,12 @@ func (h *Handler) serveCaptchaPage(w http.ResponseWriter, r *http.Request, ip ne
 // verifyCaptcha 校验提交的答案：通过签发通行证跳回目标；答错计数，
 // 达阈值且降级链含 ban 时封禁该 IP。
 func (h *Handler) verifyCaptcha(w http.ResponseWriter, r *http.Request, ip netip.Addr) {
+	// 第三方验证码路径：带厂商 token（无内置答案 a 参数）时走 siteverify；
+	// 内置算式回退提交（带 a=）仍走下方原有校验。
+	if provider, _, secret := h.captchaProviderCfg(); provider != "" && r.URL.Query().Get("a") == "" {
+		h.verifyThirdParty(w, r, ip, provider, secret)
+		return
+	}
 	token := r.URL.Query().Get("t")
 	answer := r.URL.Query().Get("a")
 	to := r.URL.Query().Get("to")

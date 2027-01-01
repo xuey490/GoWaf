@@ -65,6 +65,12 @@ const (
 	// KeyChallMinElapsed 挑战令牌签发到换证请求的最小耗时（毫秒）。
 	// 真实浏览器算 PoW 约 0.3 秒 + 页面加载；脚本解 PoW 是微秒级。
 	KeyChallMinElapsed = "guard.challenge.min_elapsed_ms"
+	// KeyChallBehavior 换证时是否校验行为信号（键鼠/触摸/滚动 + 交互时序），默认开。
+	KeyChallBehavior = "guard.challenge.behavior"
+	// 第三方验证码（可选）：provider=none/turnstile/hcaptcha，需同时配置 site_key 与 secret_key。
+	KeyCaptchaProvider  = "guard.captcha.provider"
+	KeyCaptchaSiteKey   = "guard.captcha.site_key"
+	KeyCaptchaSecretKey = "guard.captcha.secret_key"
 	KeyAutoBan         = "guard.auto_ban"         // 是否启用自动封禁
 	KeyBanThreshold    = "guard.ban_threshold"    // 自动封禁触发分数
 	KeyBanWindow       = "guard.ban_window"       // 分数累计窗口（秒）
@@ -1345,6 +1351,10 @@ func DefaultSettings(cfg *config.Config) map[string]string {
 		KeyChallengeRefererAllow: cfg.Guard.ChallengeRefererAllow,
 		KeyChallEnvCheck:         "true",
 		KeyChallMinElapsed:       "500",
+		KeyChallBehavior:         "true",
+		KeyCaptchaProvider:       "none",
+		KeyCaptchaSiteKey:        "",
+		KeyCaptchaSecretKey:      "",
 		KeyAutoBan:               strconv.FormatBool(cfg.Guard.AutoBan),
 		KeyBanThreshold:          strconv.Itoa(cfg.Guard.BanThreshold),
 		KeyBanWindow:             strconv.Itoa(int(cfg.Guard.BanWindow.Duration() / time.Second)),

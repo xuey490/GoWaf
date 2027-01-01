@@ -223,6 +223,16 @@ func challengeCore(tokenJS, targetJS, passJS string) string {
   // 直接跑纯 JS 哈希：crypto.subtle 是异步 API，逐次调用有固定开销，
   // 16 位难度下反而比同步循环慢好几倍；纯 JS 在主流浏览器约 20 万次/秒，
   // 平均 6.5 万次（约 0.3 秒）就能出解，且不依赖 HTTPS 安全上下文。
+  // 行为信号采集（v1.7）：键鼠/触摸/滚动交互统计，换证时随环境信号一并上报。
+  var beh={m:0,d:0,k:0,c:0,s:0,lx:null,ly:null};
+  function onMove(x,y){beh.m++;if(beh.lx!==null){beh.d+=Math.abs(x-beh.lx)+Math.abs(y-beh.ly);}beh.lx=x;beh.ly=y;}
+  document.addEventListener("pointermove",function(e){onMove(e.clientX,e.clientY);},{passive:true});
+  document.addEventListener("mousemove",function(e){if(!window.PointerEvent){onMove(e.clientX,e.clientY);}},{passive:true});
+  document.addEventListener("keydown",function(){beh.k++;},{passive:true});
+  document.addEventListener("pointerdown",function(){beh.c++;},{passive:true});
+  document.addEventListener("touchstart",function(){beh.c++;},{passive:true});
+  document.addEventListener("scroll",function(){beh.s++;},{passive:true});
+
   var counter=0, maxCounter=8000000;
   function work(){
     var end=Math.min(counter+2048,maxCounter);
@@ -396,6 +406,12 @@ func (h *Handler) issuePass(w http.ResponseWriter, r *http.Request, ip netip.Add
 	if h.rt.SettingBool(runtime.KeyChallEnvCheck, true) {
 		if !guard.CheckEnvSignal(r.URL.Query().Get("e")) {
 			h.chainFallback(w, r, ip, "人机校验未通过（浏览器环境校验失败），请完成下方验证后继续。")
+			return
+		}
+	}
+	if h.rt.SettingBool(runtime.KeyChallBehavior, true) {
+		if !guard.CheckBehaviorSignal(r.URL.Query().Get("e")) {
+			h.chainFallback(w, r, ip, "人机校验未通过（行为特征异常），请完成下方验证后继续。")
 			return
 		}
 	}
