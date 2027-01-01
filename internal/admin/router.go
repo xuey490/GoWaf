@@ -446,11 +446,12 @@ func mountSPA(r *gin.Engine) {
 			return
 		}
 
-		// 静态文件存在就直接返回
+		// 静态文件存在就直接返回；内容寻址文件名允许长缓存
 		clean := strings.TrimPrefix(path, "/")
 		if clean != "" {
 			if f, err := sub.Open(clean); err == nil {
 				_ = f.Close()
+				c.Header("Cache-Control", "public, max-age=31536000, immutable")
 				fileServer.ServeHTTP(c.Writer, c.Request)
 				return
 			}
@@ -470,5 +471,8 @@ func serveIndex(c *gin.Context, sub fs.FS) {
 		c.String(http.StatusNotFound, "index.html 缺失")
 		return
 	}
+	// 入口页必须每次回源：引用的带 hash 资产会随发版变化，
+	// 缓存旧 index.html 会导致动态 import 拉到不存在的 chunk。
+	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", body)
 }
