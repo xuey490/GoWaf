@@ -1,0 +1,4 @@
+GET /a?search=%64%6F%63%2D%61%76%61%69%6C%61%62%6C%65%28%27%78%27%29 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

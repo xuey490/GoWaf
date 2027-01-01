@@ -1,0 +1,4 @@
+GET /a?name=/*x*/class.classLoader.resources[0]%3Dx HTTP/1.1
+Host: demo.example.com
+Connection: close
+

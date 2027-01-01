@@ -1,0 +1,4 @@
+GET /a?search=()%0a{%0a:;};%0aping%0a-c%0a1%0a127.0.0.1 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

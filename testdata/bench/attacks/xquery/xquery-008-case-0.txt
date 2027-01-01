@@ -1,0 +1,4 @@
+GET /a?search=dOc-AvAiLaBlE('x') HTTP/1.1
+Host: demo.example.com
+Connection: close
+

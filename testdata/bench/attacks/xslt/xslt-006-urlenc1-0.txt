@@ -1,0 +1,4 @@
+GET /a?redirect=system-property%28%27xsl%3Avendor%27%29 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

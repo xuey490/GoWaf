@@ -1,0 +1,4 @@
+GET /a?page=%26lt;xsl:stylesheet%20version%3D%26quot;2.0%26quot;%20extension-element-prefixes%3D%26quot;java%26quot;%26gt; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?data=getClass%28%29.getClassLoader%28%29.getResource%28%22x%22%29 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

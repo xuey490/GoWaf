@@ -1,0 +1,4 @@
+GET /a?data=<!--%23set%0avar%3D"x"%0avalue%3D"y"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

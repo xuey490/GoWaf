@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 54
+Connection: close
+
+data=%3C%21--%23set+var%3D%22x%22+value%3D%22y%22--%3E

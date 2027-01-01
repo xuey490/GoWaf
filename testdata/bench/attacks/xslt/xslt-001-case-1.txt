@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 81
+Connection: close
+
+s=<xSl:StYlEsHeEt XmLnS:xSl="HtTp://WwW.w3.OrG/1999/xSl/TrAnSfOrM" vErSiOn="1.0">

@@ -1,0 +1,4 @@
+GET /a?page=declare%20namespace%20local%3D%26quot;http://x%26quot; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

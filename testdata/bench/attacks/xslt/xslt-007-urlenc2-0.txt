@@ -1,0 +1,4 @@
+GET /a?data=element-available%2528%2527xsl%253Ascript%2527%2529 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

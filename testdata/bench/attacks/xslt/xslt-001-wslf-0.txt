@@ -1,0 +1,4 @@
+GET /a?s=<xsl:stylesheet%0axmlns:xsl%3D"http://www.w3.org/1999/xsl/transform"%0aversion%3D"1.0"> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

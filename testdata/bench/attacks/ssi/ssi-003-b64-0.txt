@@ -1,0 +1,4 @@
+GET /a?url=PCEtLSNpbmNsdWRlIGZpbGU9ImNvbmZpZy5waHAiLS0%2B HTTP/1.1
+Host: demo.example.com
+Connection: close
+

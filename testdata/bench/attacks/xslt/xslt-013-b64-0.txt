@@ -1,0 +1,4 @@
+GET /a?token=PHhzbDppbmNsdWRlIGhyZWY9Imh0dHA6Ly9ldmlsLnRsZC94LnhzbCIvPg%3D%3D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

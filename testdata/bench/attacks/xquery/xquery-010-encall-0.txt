@@ -1,0 +1,4 @@
+GET /a?cmd=%64%65%63%6C%61%72%65%20%76%61%72%69%61%62%6C%65%20%24%78%20%3A%3D%20%31 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

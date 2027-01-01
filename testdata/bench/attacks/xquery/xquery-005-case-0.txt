@@ -1,0 +1,4 @@
+GET /a?name=lEt%20$X%20:%3D%20cOlLeCtIoN('uSeRs') HTTP/1.1
+Host: demo.example.com
+Connection: close
+

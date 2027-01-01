@@ -1,0 +1,4 @@
+GET /a?id=<!--%23eChO%20vAr%3D"DaTe_LoCaL"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

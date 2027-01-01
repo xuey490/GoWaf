@@ -36,3 +36,8 @@ deploy/新建文本文档.txt
 
 # 基准压测数据目录（数据库/口令/日志不入库）
 scripts/bench/data/
+*.exe~
+
+# 外部样本缓存（scripts/fetch-external-samples.sh 下载用）
+/.cache/
+!.gitkeep
