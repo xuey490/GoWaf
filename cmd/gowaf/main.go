@@ -50,6 +50,12 @@ func main() {
 		return
 	}
 
+	// `gowaf agent ...`：边缘节点代理（心跳 / 配置拉取应用 / 事件上报）。
+	if len(os.Args) > 1 && os.Args[1] == "agent" {
+		runAgent(os.Args[2:])
+		return
+	}
+
 	cfgPath := flag.String("c", "configs/config.yaml", "配置文件路径")
 	showVer := flag.Bool("v", false, "打印版本并退出")
 	checkOnly := flag.Bool("t", false, "只校验配置，不启动")

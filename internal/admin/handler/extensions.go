@@ -11,7 +11,9 @@ package handler
 // 列表接口统一返回 {list,total}，与规则例外等既有页面保持一致。
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1429,47 +1431,97 @@ func (s *Server) checkAgentToken(c *gin.Context) bool {
 	return true
 }
 
-// AgentConfig 返回节点启动所需的配置快照。
+// AgentConfig 返回节点启动所需的完整配置快照（sites/settings/rules + 版本号）。
 // 路由：GET /api/agent/config（Agent 令牌）。
+// 安全过滤：含 secret/password/token/api_key 的设置键不下发（节点不需要凭据）。
+// configVersion 为快照内容 SHA-256 前 16 位：Agent 只在版本变化时重新应用。
 func (s *Server) AgentConfig(c *gin.Context) {
 	if !s.checkAgentToken(c) {
 		return
 	}
-	var sites []model.Site
-	if err := s.Store.Gorm().Where("enabled = 1").Order("id ASC").Find(&sites).Error; err != nil {
+	var siteRows []model.Site
+	if err := s.Store.Gorm().Where("enabled = 1").Order("id ASC").Find(&siteRows).Error; err != nil {
 		s.failDB(c, err)
 		return
 	}
-	type siteView struct {
-		ID       uint     `json:"id"`
-		Name     string   `json:"name"`
-		Hosts    []string `json:"hosts"`
-		Upstream string   `json:"upstream"`
+	sites := make([]siteDTO, 0, len(siteRows))
+	for _, r := range siteRows {
+		sites = append(sites, toSiteDTO(r))
 	}
-	list := make([]siteView, 0, len(sites))
-	for _, site := range sites {
-		var hosts []string
-		if site.Hosts != "" {
-			_ = json.Unmarshal([]byte(site.Hosts), &hosts)
+	var ruleRows []model.Rule
+	if err := s.Store.Gorm().Order("id ASC").Find(&ruleRows).Error; err != nil {
+		s.failDB(c, err)
+		return
+	}
+	rules := make([]agentRuleDTO, 0, len(ruleRows))
+	for _, r := range ruleRows {
+		kw := []string{}
+		if r.Keywords != "" {
+			_ = json.Unmarshal([]byte(r.Keywords), &kw)
 		}
-		list = append(list, siteView{ID: site.ID, Name: site.Name, Hosts: hosts, Upstream: site.Upstream})
+		targets := []string{}
+		for _, t := range strings.Split(r.Targets, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				targets = append(targets, t)
+			}
+		}
+		rules = append(rules, agentRuleDTO{
+			ID: r.ID, Name: r.Name, Category: r.Category, Score: r.Score,
+			Targets: targets, Keywords: kw, Pattern: r.Pattern, Action: r.Action,
+			Priority: r.Priority, Remark: r.Remark, Group: r.Group, Mode: r.Mode,
+			Source: r.Source, Vendor: r.Vendor, Version: r.Version, Enabled: r.Enabled,
+		})
 	}
-	keys := []string{
-		runtime.KeyMode, runtime.KeyBlockScore, runtime.KeyChallengeScore,
-		runtime.KeyBotEnabled, runtime.KeyBotVerifyRDNS, runtime.KeyBotScoreThreshold, runtime.KeyBotAction,
-		runtime.KeyCacheEnabled, runtime.KeyCacheMaxBytes, runtime.KeyCacheDefaultTTL,
-		runtime.KeyUpstreamHealth, runtime.KeyNodeHeartbeatTTL,
+	all := s.RT.Settings()
+	settings := make(map[string]string, len(all))
+	for k, v := range all {
+		lk := strings.ToLower(k)
+		if strings.Contains(lk, "secret") || strings.Contains(lk, "password") ||
+			strings.Contains(lk, "token") || strings.Contains(lk, "api_key") || strings.HasSuffix(lk, "_pass") {
+			continue
+		}
+		settings[k] = v
 	}
-	settings := make(map[string]string, len(keys))
-	for _, k := range keys {
-		settings[k] = s.RT.Setting(k, "")
+	h := sha256.New()
+	sb, _ := json.Marshal(sites)
+	_, _ = h.Write(sb)
+	mb, _ := json.Marshal(settings)
+	_, _ = h.Write(mb)
+	rb, _ := json.Marshal(rules)
+	_, _ = h.Write(rb)
+	ver := hex.EncodeToString(h.Sum(nil))[:16]
+	polCount := 0
+	if ps := s.RT.PolicySet(); ps != nil {
+		polCount = ps.Count()
 	}
 	response.OK(c, gin.H{
-		"version":  s.Version,
-		"sites":    list,
-		"settings": settings,
-		"policies": s.RT.PolicySet().Count(),
+		"version":       s.Version,
+		"configVersion": ver,
+		"sites":         sites,
+		"settings":      settings,
+		"rules":         rules,
+		"policies":      polCount,
 	})
+}
+
+// agentRuleDTO 下发给节点的规则快照（含关键词数组，便于节点重建 AC 预筛）。
+type agentRuleDTO struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category"`
+	Score    int      `json:"score"`
+	Targets  []string `json:"targets"`
+	Keywords []string `json:"keywords"`
+	Pattern  string   `json:"pattern"`
+	Action   string   `json:"action"`
+	Priority int      `json:"priority"`
+	Remark   string   `json:"remark"`
+	Group    string   `json:"group"`
+	Mode     string   `json:"mode"`
+	Source   string   `json:"source"`
+	Vendor   string   `json:"vendor"`
+	Version  string   `json:"version"`
+	Enabled  int      `json:"enabled"`
 }
 
 // AgentHeartbeat 接收节点心跳并更新在线状态。
@@ -1479,11 +1531,12 @@ func (s *Server) AgentHeartbeat(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Name    string `json:"name"`
-		Address string `json:"address"`
-		Line    string `json:"line"`
-		Region  string `json:"region"`
-		Version string `json:"version"`
+		Name          string `json:"name"`
+		Address       string `json:"address"`
+		Line          string `json:"line"`
+		Region        string `json:"region"`
+		Version       string `json:"version"`
+		ConfigVersion string `json:"configVersion"`
 	}
 	if err := c.ShouldBindJSON(&in); err != nil {
 		response.BadRequest(c, "参数格式错误")
@@ -1498,6 +1551,7 @@ func (s *Server) AgentHeartbeat(c *gin.Context) {
 	updates := map[string]any{
 		"address": strings.TrimSpace(in.Address), "line": strings.TrimSpace(in.Line),
 		"region": strings.TrimSpace(in.Region), "version": strings.TrimSpace(in.Version),
+		"config_version": strings.TrimSpace(in.ConfigVersion),
 		"status": "online", "last_heartbeat": now, "updated_at": now,
 	}
 	var node model.Node
@@ -1506,7 +1560,8 @@ func (s *Server) AgentHeartbeat(c *gin.Context) {
 		node = model.Node{
 			Name: name, Address: strings.TrimSpace(in.Address), Line: strings.TrimSpace(in.Line),
 			Region: strings.TrimSpace(in.Region), Weight: 1, Status: "online",
-			LastHeartbeat: now, Version: strings.TrimSpace(in.Version), CreatedAt: now, UpdatedAt: now,
+			LastHeartbeat: now, Version: strings.TrimSpace(in.Version),
+			ConfigVersion: strings.TrimSpace(in.ConfigVersion), CreatedAt: now, UpdatedAt: now,
 		}
 		if node.Line == "" {
 			node.Line = "bgp"
