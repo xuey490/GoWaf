@@ -17,8 +17,8 @@
 local http = require "resty.http"   -- lua-resty-http（opm get pintsized/lua-resty-http）
 local cjson = require "cjson.safe"
 
-local WAF_URL = "http://127.0.0.1:8020"  -- server.detect_listen
-local WAF_TOKEN = ""                      -- server.detect_token，空则不认证
+local WAF_URL = os.getenv("WAF_URL") or "http://127.0.0.1:8020"  -- server.detect_listen
+local WAF_TOKEN = os.getenv("WAF_TOKEN") or ""                    -- server.detect_token，空则不认证
 
 local dict = ngx.shared.waf_cache
 local cache_key = ngx.var.uri .. "?" .. (ngx.var.args or "")
@@ -67,10 +67,11 @@ end
 local verdict = cjson.decode(res.body)
 if not verdict then return end
 
-if verdict.action == "block" or verdict.action == "ban" then
+if verdict.action == "block" or verdict.action == "ban" or verdict.action == "challenge" then
   ngx.status = 403
   ngx.header["Content-Type"] = "application/json; charset=utf-8"
-  ngx.say(cjson.encode({ blocked = true, score = verdict.score, rules = verdict.rule_ids }))
+  ngx.header["X-WAF-Action"] = verdict.action
+  ngx.say(cjson.encode({ blocked = true, action = verdict.action, score = verdict.score, rules = verdict.rule_ids }))
   ngx.exit(403)
 end
 

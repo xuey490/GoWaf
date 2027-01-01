@@ -1,0 +1,19 @@
+# OpenResty 独立发行包：docker compose up -d --build
+# 验证：curl -i http://127.0.0.1:8089/ → 200；带 SQLi/XSS 参数 → 403
+services:
+  gowaf:
+    build: { context: ../../.., dockerfile: Dockerfile }
+    volumes:
+      - ../gowaf-detect.yaml:/etc/gowaf/config.yaml:ro
+    expose: ["8020"]
+  backend:
+    image: nginx:alpine
+    volumes:
+      - ../nginx/backend.conf:/etc/nginx/conf.d/default.conf:ro
+  gateway:
+    build: .
+    environment:
+      WAF_URL: "http://gowaf:8020"
+      WAF_TOKEN: "change-me"
+    ports: ["8089:80"]
+    depends_on: [gowaf, backend]

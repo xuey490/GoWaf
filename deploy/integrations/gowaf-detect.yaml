@@ -1,0 +1,30 @@
+# GoWAF 独立检测引擎配置（网关集成 demo 共用）
+# 只启用检测 API（8020），数据面监听 8080（demo 里不经它转发），控制台 8899。
+server:
+  listen: "0.0.0.0:8080"
+  admin_listen: "0.0.0.0:8899"
+  detect_listen: "0.0.0.0:8020"
+  detect_token: "change-me"
+  read_header_timeout: 5s
+  read_timeout: 30s
+  idle_timeout: 90s
+  shutdown_timeout: 15s
+
+tls:
+  enabled: false
+
+storage:
+  dsn: "/data/waf.db"
+  retain_days: 7
+  sample_rate: 1.0
+
+engine:
+  mode: "protect"
+  block_score: 60
+  challenge_score: 30
+  rules_file: "/app/rules/builtin.yaml"
+
+admin:
+  allowed_ips: []
+  jwt_secret_file: "/data/jwt.key"
+  i_know_what_i_am_doing: true

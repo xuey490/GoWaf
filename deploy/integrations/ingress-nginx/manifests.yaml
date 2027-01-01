@@ -1,0 +1,128 @@
+# Kubernetes（ingress-nginx）接入 GoWAF：auth-url 指向 /check。
+# 注意：ingress-nginx auth_request 不转发请求体，只检测方法/路径/查询串/请求头；
+# 需要请求体检测时改用 OpenResty/Kong 的 /detect 形态。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gowaf-demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gowaf-config
+  namespace: gowaf-demo
+data:
+  config.yaml: |
+    server:
+      listen: "0.0.0.0:8080"
+      admin_listen: "0.0.0.0:8899"
+      detect_listen: "0.0.0.0:8020"
+      detect_token: "change-me"
+    tls:
+      enabled: false
+    storage:
+      dsn: "/data/waf.db"
+    engine:
+      mode: "protect"
+      rules_file: "/app/rules/builtin.yaml"
+    admin:
+      allowed_ips: []
+      jwt_secret_file: "/data/jwt.key"
+      i_know_what_i_am_doing: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gowaf
+  namespace: gowaf-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gowaf }
+  template:
+    metadata:
+      labels: { app: gowaf }
+    spec:
+      containers:
+        - name: gowaf
+          image: gowaf:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8020
+          volumeMounts:
+            - name: config
+              mountPath: /etc/gowaf/config.yaml
+              subPath: config.yaml
+      volumes:
+        - name: config
+          configMap:
+            name: gowaf-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gowaf
+  namespace: gowaf-demo
+spec:
+  selector: { app: gowaf }
+  ports:
+    - name: detect
+      port: 8020
+      targetPort: 8020
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: gowaf-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      containers:
+        - name: backend
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: gowaf-demo
+spec:
+  selector: { app: backend }
+  ports:
+    - port: 8080
+      targetPort: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo
+  namespace: gowaf-demo
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://gowaf.gowaf-demo.svc.cluster.local:8020/check"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-WAF-Action,X-WAF-Score"
+    nginx.ingress.kubernetes.io/auth-snippet: |
+      proxy_set_header X-Forwarded-Method $request_method;
+      proxy_set_header X-Forwarded-Uri $request_uri;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-WAF-Token "change-me";
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: demo.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8080
