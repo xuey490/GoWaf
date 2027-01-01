@@ -1,0 +1,4 @@
+GET /a?q=%257B%2522alg%2522%253A%2522none%2522%252C%2522typ%2522%253A%2522JWT%2522%257D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

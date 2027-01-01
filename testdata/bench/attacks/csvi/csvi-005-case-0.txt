@@ -1,0 +1,4 @@
+GET /a?name=%3DhYpErLiNk("HtTp://EvIl.TlD","cLiCk") HTTP/1.1
+Host: demo.example.com
+Connection: close
+

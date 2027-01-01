@@ -1,0 +1,4 @@
+GET /a?url=cLaSs.MoDuLe.ClAsSlOaDeR.rEsOuRcEs.CoNtExT.pArEnT.pIpElInE.fIrSt.PrEfIx%3DToMcAtWaR HTTP/1.1
+Host: demo.example.com
+Connection: close
+

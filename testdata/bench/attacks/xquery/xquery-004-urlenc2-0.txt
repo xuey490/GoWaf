@@ -1,0 +1,4 @@
+GET /a?id=let%2B%2524q%2B%253A%253D%2Bdoc%2528%2527x%2527%2529 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

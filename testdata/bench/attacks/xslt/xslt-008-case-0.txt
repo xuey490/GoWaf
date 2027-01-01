@@ -1,0 +1,4 @@
+GET /a?search=fUnCtIoN-aVaIlAbLe('JaVa:JaVa.LaNg.RuNtImE') HTTP/1.1
+Host: demo.example.com
+Connection: close
+

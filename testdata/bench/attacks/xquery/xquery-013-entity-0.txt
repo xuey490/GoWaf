@@ -1,0 +1,4 @@
+GET /a?token=for%20$x%20in%20doc(%26%2339;x%26%2339;)%20return%20$x HTTP/1.1
+Host: demo.example.com
+Connection: close
+

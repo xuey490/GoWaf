@@ -1,0 +1,4 @@
+GET /a?file=for%2B%24x%2Bin%2B%24users%2Breturn%2B%24x HTTP/1.1
+Host: demo.example.com
+Connection: close
+

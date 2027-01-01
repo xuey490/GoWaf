@@ -1,0 +1,4 @@
+GET /a?url=for%2B%2524x%2Bin%2Binput%2528%2529%2Breturn%2B%2524x HTTP/1.1
+Host: demo.example.com
+Connection: close
+

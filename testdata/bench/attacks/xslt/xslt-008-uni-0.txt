@@ -1,0 +1,4 @@
+GET /a?search=function-available(\u0027java:java.lang.Runtime\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

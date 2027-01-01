@@ -1,0 +1,4 @@
+GET /a?input=theme%253Dhttps%253A%252F%252Fevil.tld%252Ft HTTP/1.1
+Host: demo.example.com
+Connection: close
+

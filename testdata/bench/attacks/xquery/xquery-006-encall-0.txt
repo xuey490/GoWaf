@@ -1,0 +1,4 @@
+GET /a?redirect=%64%6F%63%28%27%75%73%65%72%73%2E%78%6D%6C%27%29 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

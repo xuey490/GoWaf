@@ -1,0 +1,4 @@
+GET /a?q=xMlNs:XsL%3D"hTtP://wWw.W3.oRg/1999/XsL/tRaNsFoRm" HTTP/1.1
+Host: demo.example.com
+Connection: close
+

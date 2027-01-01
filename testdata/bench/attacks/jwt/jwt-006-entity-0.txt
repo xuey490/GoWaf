@@ -1,0 +1,4 @@
+GET /a?redirect={%26%23x22;kid%26%23x22;:%26%23x22;x%26%23x27;%20union%20select%201--%26%23x22;,%26%23x22;alg%26%23x22;:%26%23x22;RS256%26%23x22;} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

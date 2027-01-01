@@ -1,0 +1,4 @@
+GET /a?name={%26quot;kid%26quot;:%26quot;/etc/passwd%26quot;,%26quot;alg%26quot;:%26quot;HS256%26quot;} HTTP/1.1
+Host: demo.example.com
+Connection: close
+

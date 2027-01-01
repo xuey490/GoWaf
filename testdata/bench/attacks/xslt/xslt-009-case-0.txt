@@ -1,0 +1,4 @@
+GET /a?page=<xSl:StYlEsHeEt%20VeRsIoN%3D"2.0"%20eXtEnSiOn-ElEmEnT-pReFiXeS%3D"jAvA"> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

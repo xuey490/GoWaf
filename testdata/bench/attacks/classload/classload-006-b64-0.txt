@@ -1,0 +1,4 @@
+GET /a?redirect=Z2V0Q2xhc3MoKS5nZXRDbGFzc0xvYWRlcigp HTTP/1.1
+Host: demo.example.com
+Connection: close
+

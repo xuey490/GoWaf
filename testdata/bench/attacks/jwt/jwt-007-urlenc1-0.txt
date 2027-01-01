@@ -1,0 +1,4 @@
+GET /a?data=%7B%22kid%22%3A%22a%7Cb%22%2C%22alg%22%3A%22RS256%22%7D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

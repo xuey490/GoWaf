@@ -1,0 +1,4 @@
+GET /a?q=for%2B%2524x%2Bin%2Bdoc%2528%2527users.xml%2527%2529%2Breturn%2B%2524x HTTP/1.1
+Host: demo.example.com
+Connection: close
+

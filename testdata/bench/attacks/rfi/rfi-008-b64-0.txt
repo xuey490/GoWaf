@@ -1,0 +1,4 @@
+GET /a?search=bG9hZD1odHRwOi8vZXZpbC50bGQveA%3D%3D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

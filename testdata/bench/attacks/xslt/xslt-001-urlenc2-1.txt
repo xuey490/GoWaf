@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 149
+Connection: close
+
+s=%253Cxsl%253Astylesheet%2Bxmlns%253Axsl%253D%2522http%253A%252F%252Fwww.w3.org%252F1999%252Fxsl%252Ftransform%2522%2Bversion%253D%25221.0%2522%253E

@@ -1,0 +1,4 @@
+GET /a?name=%3C%21%2D%2D%23%70%72%69%6E%74%65%6E%76%20%2D%2D%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -1,0 +1,4 @@
+GET /a?q=/*%00*/class.module.classLoader.resources.context.parent.pipeline.first.pattern%3Dx HTTP/1.1
+Host: demo.example.com
+Connection: close
+

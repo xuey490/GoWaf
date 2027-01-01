@@ -1,0 +1,4 @@
+GET /a?redirect=%3C%21--%23config%2Berrmsg%3D%22x%22--%3E HTTP/1.1
+Host: demo.example.com
+Connection: close
+

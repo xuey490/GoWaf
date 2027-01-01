@@ -1,0 +1,4 @@
+GET /a?data=collection(\u0027users\u0027) HTTP/1.1
+Host: demo.example.com
+Connection: close
+

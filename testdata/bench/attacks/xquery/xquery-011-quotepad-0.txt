@@ -1,0 +1,4 @@
+GET /a?input='declare%20function%20local:f()%20{%201%20}' HTTP/1.1
+Host: demo.example.com
+Connection: close
+

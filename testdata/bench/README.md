@@ -2,7 +2,7 @@
 
 GoWAF 检测跑分样本库（P1-1 交付物），由 `go run ./tools/bench -generate` 确定性生成：
 
-- attacks/：自建攻击种子（431 条，MIT）× 12 种变形（编码/语法/结构，
+- attacks/：自建攻击种子（571 条，MIT）× 12 种变形（编码/语法/结构，
   见 tools/bench/mutate.go）× 2 种参数放置（query / form-body），smugg 类为
   头组合种子（TE/CL 冲突、重复 CL）。
 - benign/：良性样本 9970 条，覆盖框架 URL、REST/GraphQL、

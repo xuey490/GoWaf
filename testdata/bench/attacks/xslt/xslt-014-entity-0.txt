@@ -1,0 +1,4 @@
+GET /a?q=xmlns:xsl%3D%26%23x22;http://www.w3.org/1999/xsl/transform%26%23x22; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

