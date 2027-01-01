@@ -38,6 +38,10 @@ var allowedSettingKeys = map[string]struct{}{
 	runtime.KeyChallengeRefererAllow: {},
 	runtime.KeyChallEnvCheck:         {},
 	runtime.KeyChallMinElapsed:       {},
+	runtime.KeyChallBehavior:         {},
+	runtime.KeyCaptchaProvider:       {},
+	runtime.KeyCaptchaSiteKey:        {},
+	runtime.KeyCaptchaSecretKey:      {},
 	runtime.KeyAutoBan:               {},
 	runtime.KeyBanThreshold:          {},
 	runtime.KeyBanWindow:             {},
@@ -246,6 +250,10 @@ func (s *Server) SettingsGet(c *gin.Context) {
 	if out[runtime.KeyNodeAgentToken] != "" {
 		out[runtime.KeyNodeAgentToken] = "******"
 	}
+	// 第三方验证码密钥同样只回显掩码。
+	if out[runtime.KeyCaptchaSecretKey] != "" {
+		out[runtime.KeyCaptchaSecretKey] = "******"
+	}
 	// 补上只读展示项
 	out[runtime.KeyMode] = s.RT.Engine.Mode()
 	response.OK(c, gin.H{
@@ -280,7 +288,7 @@ func (s *Server) SettingsUpdate(c *gin.Context) {
 		// 密码框拿到的是掩码，说明用户没动过这一项
 		if (k == runtime.KeyNotifyPass || k == runtime.KeyNodeAgentToken ||
 			k == runtime.KeyNotifyFeishuSecret || k == runtime.KeyNotifyDingSecret ||
-			k == runtime.KeyOIDCClientSecret) && v == "******" {
+			k == runtime.KeyOIDCClientSecret || k == runtime.KeyCaptchaSecretKey) && v == "******" {
 			continue
 		}
 		if msg := validateSetting(k, v); msg != "" {
@@ -401,6 +409,18 @@ func validateSetting(key, value string) string {
 	case runtime.KeyChallengeReferer:
 		if value != "true" && value != "false" {
 			return "guard.challenge_referer 只能是 true/false"
+		}
+	case runtime.KeyChallBehavior:
+		if value != "true" && value != "false" {
+			return key + " 只能是 true 或 false"
+		}
+	case runtime.KeyCaptchaProvider:
+		if value != "none" && value != "turnstile" && value != "hcaptcha" {
+			return "guard.captcha.provider 只能是 none/turnstile/hcaptcha"
+		}
+	case runtime.KeyCaptchaSiteKey, runtime.KeyCaptchaSecretKey:
+		if len(value) > 256 {
+			return key + " 过长（上限 256 字符）"
 		}
 	case runtime.KeyChallEnvCheck:
 		if value != "true" && value != "false" {
