@@ -15,6 +15,7 @@ require (
 	github.com/jcchavezs/mergefs v0.1.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/segmentio/kafka-go v0.4.49
+	github.com/zendev-sh/goai v0.11.0
 	golang.org/x/crypto v0.57.0
 	golang.org/x/net v0.59.0
 	golang.org/x/sys v0.48.0
