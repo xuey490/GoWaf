@@ -44,6 +44,7 @@ type userCreateRequest struct {
 	NickName string   `json:"nickName"`
 	Email    string   `json:"email"`
 	Role     string   `json:"role"`
+	RoleID   *uint    `json:"roleId"` // 绑定角色（RBAC）；为空时按旧 role 字符串走兼容路径
 	Buttons  []string `json:"buttons"`
 }
 
@@ -51,6 +52,7 @@ type userUpdateRequest struct {
 	NickName *string   `json:"nickName"`
 	Email    *string   `json:"email"`
 	Role     *string   `json:"role"`
+	RoleID   *uint     `json:"roleId"` // 重新绑定角色；与 Role 同时出现时以 RoleID 为准
 	Buttons  *[]string `json:"buttons"`
 	Status   *int      `json:"status"`
 }
@@ -86,6 +88,17 @@ func (s *Server) UserCreate(c *gin.Context) {
 		response.BadRequest(c, "角色只能是 admin/viewer/demo")
 		return
 	}
+	// RBAC 角色绑定：指定 roleId 时以角色为准（存在性校验 + 旧 role 字段同步）
+	roleID := uint(0)
+	if req.RoleID != nil && *req.RoleID > 0 {
+		r, errText := s.resolveRole(*req.RoleID)
+		if errText != "" {
+			response.BadRequest(c, errText)
+			return
+		}
+		roleID = r.ID
+		role = r.Code
+	}
 	buttons := req.Buttons
 	if buttons == nil {
 		buttons = defaultButtons(role)
@@ -106,6 +119,7 @@ func (s *Server) UserCreate(c *gin.Context) {
 		NickName:     strings.TrimSpace(req.NickName),
 		Email:        strings.TrimSpace(req.Email),
 		Role:         role,
+		RoleID:       roleID,
 		Buttons:      string(buttonsJSON),
 		Status:       1,
 		CreatedAt:    store.NowMS(),
@@ -153,7 +167,29 @@ func (s *Server) UserUpdate(c *gin.Context) {
 	if req.Email != nil {
 		updates["email"] = strings.TrimSpace(*req.Email)
 	}
-	if req.Role != nil {
+	if req.RoleID != nil {
+		// RBAC 绑定优先于旧 role 字符串；校验 + 同步 + 守卫（自己/最后一个 admin）
+		roleID := *req.RoleID
+		r, errText := s.resolveRole(roleID)
+		if errText != "" {
+			response.BadRequest(c, errText)
+			return
+		}
+		if r.Code != RoleAdmin && u.Role == RoleAdmin && u.ID == currentAdminSelfID(c) {
+			response.BadRequest(c, "不能修改自己的角色")
+			return
+		}
+		if r.Code != RoleAdmin && u.Role == RoleAdmin && s.isLastAdmin(u.ID) {
+			response.BadRequest(c, "系统至少需要保留一个 admin 账号")
+			return
+		}
+		updates["role_id"] = r.ID
+		updates["role"] = r.Code
+		// 绑定新角色且未显式给按钮时清空直授权限，权限完全由角色决定
+		if req.Buttons == nil && req.Role == nil {
+			updates["buttons"] = "[]"
+		}
+	} else if req.Role != nil {
 		role := *req.Role
 		if !validRoles[role] {
 			response.BadRequest(c, "角色只能是 admin/viewer/demo")
@@ -309,4 +345,21 @@ func (s *Server) isLastAdmin(excludeID uint) bool {
 		Where("deleted_at = 0 AND status = 1 AND role = ? AND id <> ?", RoleAdmin, excludeID).
 		Count(&n)
 	return n == 0
+}
+
+// resolveRole 校验角色 ID 并返回角色记录（RBAC 绑定用）。
+// 参数 roleID：角色 ID，0 表示解绑（合法，返回占位角色）。
+// 返回 (*model.Role, string)：角色记录；第二个值为错误文案（空 = 通过）。
+func (s *Server) resolveRole(roleID uint) (*model.Role, string) {
+	if roleID == 0 {
+		return &model.Role{ID: 0, Code: RoleViewer}, ""
+	}
+	var r model.Role
+	if err := s.Store.Gorm().First(&r, roleID).Error; err != nil {
+		return nil, "绑定的角色不存在"
+	}
+	if r.Status != 1 {
+		return nil, "绑定的角色已停用"
+	}
+	return &r, ""
 }

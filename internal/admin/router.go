@@ -131,6 +131,14 @@ func NewRouter(o Options) *gin.Engine {
 			authed.GET("/audit", middleware.RequirePerm(o.Store, "audit:read"), h.AuditList)
 			authed.GET("/audit/export", middleware.RequirePerm(o.Store, "audit:read"), h.AuditExport)
 
+			// RBAC：动态路由（前端 backend 模式菜单数据源）、菜单树、角色列表。
+			// 读接口登录即可——用户页绑定角色与路由生成都需要读；
+			// 写接口在下方 w 组按 menu:write / role:write 拦截。
+			authed.GET("/v3/system/menus", h.UserRoutes)
+			authed.GET("/menus", h.MenuTree)
+			authed.GET("/roles", h.RoleList)
+			authed.GET("/roles/:id/menus", h.RoleMenusGet)
+
 			// JA4 指纹运营规则
 			authed.GET("/ja4/rules", h.Ja4RuleList)
 			// 数据库备份
@@ -180,6 +188,15 @@ func NewRouter(o Options) *gin.Engine {
 				w.PUT("/users/:id", middleware.RequirePerm(o.Store, "user:write"), h.UserUpdate)
 				w.DELETE("/users/:id", middleware.RequirePerm(o.Store, "user:write"), h.UserDelete)
 				w.POST("/users/:id/reset-password", middleware.RequirePerm(o.Store, "user:write"), h.UserResetPassword)
+
+				// RBAC 菜单/角色管理（写操作）
+				w.POST("/menus", middleware.RequirePerm(o.Store, "menu:write"), h.MenuCreate)
+				w.PUT("/menus/:id", middleware.RequirePerm(o.Store, "menu:write"), h.MenuUpdate)
+				w.DELETE("/menus/:id", middleware.RequirePerm(o.Store, "menu:write"), h.MenuDelete)
+				w.POST("/roles", middleware.RequirePerm(o.Store, "role:write"), h.RoleCreate)
+				w.PUT("/roles/:id", middleware.RequirePerm(o.Store, "role:write"), h.RoleUpdate)
+				w.DELETE("/roles/:id", middleware.RequirePerm(o.Store, "role:write"), h.RoleDelete)
+				w.PUT("/roles/:id/menus", middleware.RequirePerm(o.Store, "role:write"), h.RoleMenusSet)
 
 				w.POST("/user/totp/setup", h.TotpSetup)
 				w.POST("/user/totp/enable", h.TotpEnable)

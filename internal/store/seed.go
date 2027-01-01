@@ -33,10 +33,11 @@ type builtinRule struct {
 }
 
 // AllButtons 是权限按钮全集，管理员默认全给，viewer/demo 只读。
+// menu:write / role:write 是 RBAC 菜单与角色管理的写权限码。
 var AllButtons = []string{
 	"ip:ban", "rule:write", "rule:delete", "site:write", "settings:write", "audit:read",
 	"policy:write", "bot:write", "cache:write", "node:write", "user:write",
-	"ai:manage", "ai:operate",
+	"ai:manage", "ai:operate", "menu:write", "role:write",
 }
 
 // HashPassword 用 bcrypt 生成口令哈希，cost 固定为 12。
@@ -84,6 +85,7 @@ func (s *Store) SeedAdmin(userName string) (string, error) {
 		PasswordHash: hash,
 		NickName:     "管理员",
 		Role:         "admin",
+		RoleID:       1, // 绑定内置 admin 角色（迁移脚本保证 id=1 存在）
 		Buttons:      string(buttons),
 		Status:       1,
 		CreatedAt:    now,
@@ -116,6 +118,7 @@ func (s *Store) SeedDemoUser(userName, password string) error {
 		PasswordHash: hash,
 		NickName:     "演示账号",
 		Role:         "demo",
+		RoleID:       2, // 绑定内置 viewer 角色：演示账号只读
 		Buttons:      "[]",
 		Status:       1,
 		CreatedAt:    now,

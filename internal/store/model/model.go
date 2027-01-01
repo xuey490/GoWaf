@@ -30,8 +30,9 @@ type User struct {
 	NickName     string `gorm:"column:nick_name;size:64" json:"nickName"`                      // 显示昵称
 	Email        string `gorm:"column:email;size:128" json:"email"`                            // 邮箱
 	Avatar       string `gorm:"column:avatar;size:255" json:"avatar"`                          // 头像地址
-	Role         string `gorm:"column:role;size:32;not null;default:admin" json:"role"`        // 角色标识（如 admin 管理员 / demo 演示），默认 admin
-	Buttons      string `gorm:"column:buttons;size:512" json:"-"`                              // 按钮级权限标识集合（JSON 数组，见 store.AllButtons），不出现在 JSON 中
+	Role         string `gorm:"column:role;size:32;not null;default:admin" json:"role"`        // 角色标识（旧字段，兼容保留；生效角色见 RoleID）
+	Buttons      string `gorm:"column:buttons;size:512" json:"-"`                              // 按钮级权限标识集合（JSON 数组，直授权限，与角色权限取并集），不出现在 JSON 中
+	RoleID       uint   `gorm:"column:role_id;not null;default:0" json:"roleId"`               // 绑定的角色 ID（sys_roles.id）；0 = 未绑定，按 viewer 兜底
 	Status       int    `gorm:"column:status;not null;default:1" json:"status"`                // 账号状态：1 启用（可登录），非 1 拒绝登录；默认 1
 	// TOTP 两步验证（RFC 6238）：secret 为 Base32 密钥；enabled=1 时登录必须附验证码。
 	// secret 不出 JSON（敏感）；enabled 不带 default tag，保证关闭时零值能落库。
@@ -681,3 +682,67 @@ type RulePack struct {
 // TableName 指定 RulePack 模型对应的数据库表名。
 // 参数：无；返回：表名 "rulepacks"。
 func (RulePack) TableName() string { return "rulepacks" }
+
+// 菜单类型常量：目录、菜单、按钮、外链四类，见 Menu.MenuType。
+const (
+	MenuTypeCatalog = "catalog" // 目录：仅作菜单分组，可带路由前缀
+	MenuTypeMenu    = "menu"    // 菜单：访问路由 + 模板视图
+	MenuTypeButton  = "button"  // 按钮：权限码，不出现在路由与菜单栏
+	MenuTypeLink    = "link"    // 外链：Path 存完整 URL，新窗口打开
+)
+
+// TableName 指定 Role 模型对应的数据库表名。
+// 参数：无；返回：表名 "sys_roles"。
+func (Role) TableName() string { return "sys_roles" }
+
+// Role 后台角色表（RBAC 的角色主体）。
+//
+// code=admin 的内置角色在权限校验层直接放行全部权限，不依赖 sys_role_menus；
+// 其余角色的权限 = 关联菜单（含按钮）上的 perm_code 集合。
+type Role struct {
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`                             // 主键，自增
+	Name      string `gorm:"column:name;size:64;not null" json:"name"`                       // 角色显示名（如 运维值班）
+	Code      string `gorm:"column:code;size:32;not null;uniqueIndex" json:"code"`           // 角色码（唯一，如 admin/ops/viewer）
+	Remark    string `gorm:"column:remark;size:255;not null;default:''" json:"remark"`       // 备注说明
+	Builtin   int    `gorm:"column:builtin;not null;default:0" json:"builtin"`               // 1 内置角色（不可删除，admin 不可改 code）
+	Status    int    `gorm:"column:status;not null;default:1" json:"status"`                 // 1 启用 / 0 停用，默认 1
+	CreatedAt int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
+	UpdatedAt int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）
+}
+
+// TableName 指定 Menu 模型对应的数据库表名。
+// 参数：无；返回：表名 "sys_menus"。
+func (Menu) TableName() string { return "sys_menus" }
+
+// Menu 后台菜单表：目录 / 菜单 / 按钮 / 外链四种节点的统一存储。
+//
+// 菜单节点带访问路由（Path）与模板视图（Component，对应前端 views 下的组件路径）；
+// 按钮节点带权限码（PermCode，如 "site:write"），是按钮级权限的授权载体；
+// 菜单节点也可以带 PermCode 作为进入该页面的权限门禁。
+type Menu struct {
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`                             // 主键，自增
+	ParentID  uint   `gorm:"column:parent_id;not null;default:0;index" json:"parentId"`      // 父节点 ID，0 = 根节点，带索引
+	Name      string `gorm:"column:name;size:64;not null" json:"name"`                       // 显示名（如 站点管理）
+	MenuType  string `gorm:"column:menu_type;size:16;not null;default:menu" json:"menuType"` // 节点类型：catalog/menu/button/link，默认 menu
+	Path      string `gorm:"column:path;size:128;not null;default:''" json:"path"`           // 访问路由（菜单为前端路由 path；外链存完整 URL；目录存前缀）
+	Component string `gorm:"column:component;size:128;not null;default:''" json:"component"` // 模板视图（前端 views 下组件路径，如 waf/site/index；目录/按钮/外链为空）
+	PermCode  string `gorm:"column:perm_code;size:64;not null;default:''" json:"permCode"`   // 权限码（按钮必填；菜单可选，作为页面访问门禁）
+	TitleKey  string `gorm:"column:title_key;size:64;not null;default:''" json:"titleKey"`   // 国际化 key（如 menus.waf.sites；空 = 直接显示 Name 原文）
+	Icon      string `gorm:"column:icon;size:64;not null;default:''" json:"icon"`            // 菜单图标
+	SortOrder int    `gorm:"column:sort_order;not null;default:0" json:"sortOrder"`          // 排序，数字小的靠前
+	Visible   int    `gorm:"column:visible;not null;default:1" json:"visible"`               // 1 在菜单栏显示 / 0 隐藏（路由仍生效），默认 1
+	Status    int    `gorm:"column:status;not null;default:1" json:"status"`                 // 1 启用 / 0 停用（停用后不进路由与权限），默认 1
+	Builtin   int    `gorm:"column:builtin;not null;default:0" json:"builtin"`               // 1 内置菜单（不可删除，可改显示属性）
+	CreatedAt int64  `gorm:"column:created_at;not null;default:0" json:"createdAt"`          // 创建时间（Unix 毫秒）
+	UpdatedAt int64  `gorm:"column:updated_at;not null;default:0" json:"updatedAt"`          // 更新时间（Unix 毫秒）
+}
+
+// TableName 指定 RoleMenu 模型对应的数据库表名。
+// 参数：无；返回：表名 "sys_role_menus"。
+func (RoleMenu) TableName() string { return "sys_role_menus" }
+
+// RoleMenu 角色-菜单关联表：给角色授权的载体，一个角色多行菜单。
+type RoleMenu struct {
+	RoleID uint `gorm:"column:role_id;primaryKey" json:"roleId"` // 角色 ID，联合主键
+	MenuID uint `gorm:"column:menu_id;primaryKey" json:"menuId"` // 菜单 ID，联合主键
+}

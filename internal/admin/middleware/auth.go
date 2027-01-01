@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"crypto/subtle"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -144,33 +143,24 @@ func DemoGuard(readOnly bool) gin.HandlerFunc {
 	}
 }
 
-// RequirePerm 创建按钮级权限校验中间件：非 admin 角色必须在用户的 buttons
-// 列表中持有指定权限码，前端隐藏按钮只是体验优化，后端必须再挡一次。
-// 参数 st：存储层，用于按用户 ID 加载用户记录。
+// RequirePerm 创建按钮级权限校验中间件：按 RBAC 解析用户有效权限
+// （绑定角色的菜单权限码 ∪ 直授 buttons），admin 角色全集放行。
+// 前端隐藏按钮只是体验优化，后端必须再挡一次。
+// 参数 st：存储层，用于按用户 ID 加载用户记录并解析权限集合。
 // 参数 perm：权限码，如 "ip:ban"、"rule:write"。
 // 返回：Gin 中间件；账号不存在或缺少权限时返回 403 并终止请求。
 func RequirePerm(st *store.Store, perm string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		role := c.GetString(CtxRole)
-		// admin 角色拥有全部按钮权限，直接放行
-		if role == "admin" {
-			c.Next()
-			return
-		}
 		uid := c.GetUint(CtxUserID)
 		var u model.User
 		if err := st.Gorm().First(&u, uid).Error; err != nil {
 			response.Forbidden(c, "账号不存在")
 			return
 		}
-		// buttons 字段在数据库中保存为 JSON 数组字符串
-		var buttons []string
-		_ = json.Unmarshal([]byte(u.Buttons), &buttons)
-		for _, b := range buttons {
-			if b == perm {
-				c.Next()
-				return
-			}
+		// EffectivePerms 统一处理：admin 角色全集、角色菜单权限与直授权限的并集
+		if st.HasPerm(&u, perm) {
+			c.Next()
+			return
 		}
 		response.Forbidden(c, "缺少权限: "+perm)
 	}

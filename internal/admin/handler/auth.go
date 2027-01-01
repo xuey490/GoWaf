@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -235,16 +236,25 @@ func (s *Server) Info(c *gin.Context) {
 		return
 	}
 
-	// buttons 列存 JSON 字符串，解析失败按无按钮权限处理
-	var buttons []string
-	_ = json.Unmarshal([]byte(u.Buttons), &buttons)
-	if buttons == nil {
-		buttons = []string{}
+	// buttons 返回 RBAC 有效权限集合：绑定角色的菜单权限码 ∪ 直授权限
+	perms := s.Store.EffectivePerms(&u)
+	buttons := make([]string, 0, len(perms))
+	for p := range perms {
+		buttons = append(buttons, p)
 	}
-	// 角色为空时回落为 viewer，保证前端路由守卫始终有角色可判断
-	roles := []string{u.Role}
-	if roles[0] == "" {
-		roles = []string{"viewer"}
+	sort.Strings(buttons)
+
+	// 角色码：优先取绑定角色的 code，未绑定时回落旧 role 字段，
+	// 保证前端路由守卫始终有角色可判断
+	roleCode := u.Role
+	if u.RoleID > 0 {
+		var r model.Role
+		if err := s.Store.Gorm().Select("code").First(&r, u.RoleID).Error; err == nil && r.Code != "" {
+			roleCode = r.Code
+		}
+	}
+	if roleCode == "" {
+		roleCode = "viewer"
 	}
 
 	response.OK(c, gin.H{
@@ -253,7 +263,8 @@ func (s *Server) Info(c *gin.Context) {
 		"nickName": u.NickName,
 		"email":    u.Email,
 		"avatar":   u.Avatar,
-		"roles":    roles,
+		"roleId":   u.RoleID,
+		"roles":    []string{roleCode},
 		"buttons":  buttons,
 	})
 }
@@ -326,6 +337,15 @@ func (s *Server) UserList(c *gin.Context) {
 		return
 	}
 
+	// 一次取全角色名，避免逐行查角色表
+	roleNames := map[uint]string{}
+	var roles []model.Role
+	if err := s.Store.Gorm().Find(&roles).Error; err == nil {
+		for _, r := range roles {
+			roleNames[r.ID] = r.Name
+		}
+	}
+
 	records := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		var buttons []string
@@ -338,6 +358,8 @@ func (s *Server) UserList(c *gin.Context) {
 			"avatar":      u.Avatar,
 			"status":      strconv.Itoa(u.Status),
 			"role":        u.Role,
+			"roleId":      u.RoleID,
+			"roleName":    roleNames[u.RoleID],
 			"buttons":     buttons,
 			"lastLoginAt": u.LastLoginAt,
 			"createdAt":   u.CreatedAt,
