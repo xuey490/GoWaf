@@ -103,6 +103,9 @@ type Deps struct {
 	Version      string                   // 程序版本号，供系统信息接口展示
 	// Reload 由 app 注入，避免 handler 反向依赖 runtime 的装配细节
 	Reload func(ctx context.Context) error // 触发配置全量热加载的回调
+	// BackupDir 备份根目录（与 tasks.New 的 backupDir 同源，库备份在其 db/ 子目录）。
+	// 由 app 装配层注入；为空时备份接口按「未配置」处理。
+	BackupDir string
 	// Tasks 计划任务运行器，由 app 注入
 	Tasks *tasks.Runner // 计划任务调度运行器
 }

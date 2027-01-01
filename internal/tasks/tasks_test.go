@@ -29,16 +29,16 @@ func newTestRunner(t *testing.T) *Runner {
 	return r
 }
 
-// TestEnsureSeeded 验证首次播种后任务列表包含且仅包含两个内置任务
-// （clean_events 与 backup_rules），且均可按名称检索到。
+// TestEnsureSeeded 验证首次播种后任务列表包含且仅包含三个内置任务
+// （clean_events/backup_rules/backup_db），且均可按名称检索到。
 func TestEnsureSeeded(t *testing.T) {
 	r := newTestRunner(t)
 	list, err := r.List()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 {
-		t.Fatalf("期望 2 个内置任务，得到 %d", len(list))
+	if len(list) != 3 {
+		t.Fatalf("期望 3 个内置任务，得到 %d", len(list))
 	}
 	names := map[string]bool{}
 	for _, it := range list {

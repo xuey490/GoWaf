@@ -144,6 +144,9 @@ type Manager struct {
 	misses    atomic.Int64
 	evictions atomic.Int64
 	purges    atomic.Int64
+
+	// obs 缓存事件观测回调（Prometheus 指标等），SetObservers 注入，nil 安全。
+	obs atomic.Pointer[Observers]
 }
 
 // state 是不可变规则与设置快照。
@@ -349,6 +352,65 @@ func Key(site, host, path, query string) string {
 	return site + "|" + strings.ToLower(host) + "|" + path + "?" + query
 }
 
+// Observers 缓存事件观测回调：由装配层接到 Prometheus 等监控体系。
+// 回调在读路径热区调用，实现必须非阻塞；nil 成员安全跳过，panic 被通知层兜底，
+// 绝不影响缓存主路径。cache 包自身保持零监控依赖。
+type Observers struct {
+	OnHit   func(site string)          // 缓存命中（site 从缓存键提取）
+	OnMiss  func(site string)          // 缓存未命中（仅缓存开关开启时计）
+	OnEvict func(site string, n int64) // 写入时因容量淘汰的对象数
+	OnPurge func(site string, n int64) // 手动清除的对象数（site 空=全清）
+	OnStats func(entries, bytes int64) // 清理周期结束后的对象数与占用字节
+}
+
+// SetObservers 注入观测回调；传 nil 结构体等价于关闭观测。可随时替换。
+func (m *Manager) SetObservers(o Observers) { m.obs.Store(&o) }
+
+// siteOfKey 从缓存键提取站点名（键形如 site|host|path?query）。
+func siteOfKey(key string) string {
+	if i := strings.IndexByte(key, '|'); i > 0 {
+		return key[:i]
+	}
+	return ""
+}
+
+// notifyHit/notifyMiss/notifyEvict/notifyPurge/notifyStats 空安全 + panic 兜底地
+// 调用对应回调：回调异常只吞掉本次通知，绝不让缓存读写路径跟着倒。
+func (m *Manager) notifyHit(site string) {
+	if o := m.obs.Load(); o != nil && o.OnHit != nil {
+		defer func() { _ = recover() }()
+		o.OnHit(site)
+	}
+}
+
+func (m *Manager) notifyMiss(site string) {
+	if o := m.obs.Load(); o != nil && o.OnMiss != nil {
+		defer func() { _ = recover() }()
+		o.OnMiss(site)
+	}
+}
+
+func (m *Manager) notifyEvict(site string, n int64) {
+	if o := m.obs.Load(); o != nil && o.OnEvict != nil {
+		defer func() { _ = recover() }()
+		o.OnEvict(site, n)
+	}
+}
+
+func (m *Manager) notifyPurge(site string, n int64) {
+	if o := m.obs.Load(); o != nil && o.OnPurge != nil {
+		defer func() { _ = recover() }()
+		o.OnPurge(site, n)
+	}
+}
+
+func (m *Manager) notifyStats(entries, bytes int64) {
+	if o := m.obs.Load(); o != nil && o.OnStats != nil {
+		defer func() { _ = recover() }()
+		o.OnStats(entries, bytes)
+	}
+}
+
 // Get 读取缓存对象。
 // 参数 key：缓存键；参数 now：当前时间（便于测试）。
 // 返回 (*Entry, bool)：命中且未过期返回 true；过期对象会被移除并计为未命中。
@@ -356,10 +418,12 @@ func (m *Manager) Get(key string, now time.Time) (*Entry, bool) {
 	e, ok := m.store.get(key, now)
 	if ok {
 		m.hits.Add(1)
+		m.notifyHit(siteOfKey(key))
 		return e, true
 	}
 	if m.Enabled() {
 		m.misses.Add(1)
+		m.notifyMiss(siteOfKey(key))
 	}
 	return nil, false
 }
@@ -385,6 +449,7 @@ func (m *Manager) Put(key string, e *Entry, ttl time.Duration) {
 	e.Size = int64(len(e.Body))
 	if n := m.store.put(key, e); n > 0 {
 		m.evictions.Add(int64(n))
+		m.notifyEvict(siteOfKey(key), int64(n))
 	}
 }
 
@@ -395,6 +460,7 @@ func (m *Manager) Purge(site, prefix string) int {
 	n := m.store.purge(site, prefix)
 	if n > 0 {
 		m.purges.Add(int64(n))
+		m.notifyPurge(site, int64(n))
 	}
 	return n
 }
@@ -413,6 +479,8 @@ func (m *Manager) Entries(now time.Time) []EntryInfo {
 func (m *Manager) Cleanup(now time.Time) {
 	if m.store != nil {
 		m.store.cleanup(now)
+		entries, bytes := m.store.size()
+		m.notifyStats(int64(entries), bytes)
 	}
 }
 
