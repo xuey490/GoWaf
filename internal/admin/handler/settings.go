@@ -103,6 +103,10 @@ var allowedSettingKeys = map[string]struct{}{
 	runtime.KeySemRFIScore:       {},
 	runtime.KeySemXQueryScore:    {},
 	runtime.KeySemHttpoxyScore:   {},
+
+	// 运行时插件
+	runtime.KeyPluginEnabled: {},
+
 	// 响应体敏感信息过滤
 	runtime.KeyRespFilterEnabled:  {},
 	runtime.KeyRespFilterMode:     {},
@@ -527,7 +531,7 @@ func validateSetting(key, value string) string {
 		if err != nil || n <= 0 || n > 1000 {
 			return key + " 必须是 1~1000 的整数"
 		}
-	case runtime.KeySemEnabled:
+	case runtime.KeySemEnabled, runtime.KeyPluginEnabled:
 		if value != "true" && value != "false" {
 			return key + " 只能是 true 或 false"
 		}

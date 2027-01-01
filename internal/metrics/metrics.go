@@ -226,3 +226,30 @@ func CacheObservers() cache.Observers {
 		OnStats: func(entries, _ int64) { CacheEntries.Set(float64(entries)) },
 	}
 }
+
+// —— 运行时插件系统（internal/plugin）——
+var (
+	// PluginRunsTotal 插件执行次数（Counter）。标签 plugin：插件名。
+	PluginRunsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_plugin_runs_total",
+		Help: "插件脚本执行次数",
+	}, []string{"plugin"})
+
+	// PluginErrorsTotal 插件执行错误次数（Counter，含超时/脚本异常/权限拒绝）。
+	PluginErrorsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_plugin_errors_total",
+		Help: "插件脚本执行错误次数",
+	}, []string{"plugin"})
+
+	// PluginDroppedTotal 因插件事件队列满而丢弃的事件数（Counter）。
+	PluginDroppedTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "waf_plugin_dropped_total",
+		Help: "因队列满而丢弃的插件事件数",
+	})
+
+	// PluginBansTotal 插件发起的封禁次数（Counter）。标签 plugin：插件名。
+	PluginBansTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "waf_plugin_bans_total",
+		Help: "插件发起的封禁次数",
+	}, []string{"plugin"})
+)
